@@ -1,0 +1,5 @@
+{
+  "name": "lendloop-review",
+  "private": true,
+  "dependencies": { "convex": "1.52.0" }
+}

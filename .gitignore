@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.convex/
+.clerk/
+.env*
+!.env.example
+.review/
+review/convex/
+review/next-env.d.ts
+next-env.d.ts
+*.tsbuildinfo
+test-results/
+playwright-report/
+coverage/
+*.log
+.DS_Store
