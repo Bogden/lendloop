@@ -13,7 +13,9 @@
     "check": "tsc --noEmit && vitest run",
     "test": "vitest run",
     "format": "prettier --write app components convex lib review/app scripts tests",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "flow": "node scripts/flow.mjs",
+    "workflows": "node automation/export.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.3",
@@ -37,5 +39,6 @@
     "prettier": "^3.6.2",
     "typescript": "5.9.3",
     "vitest": "^4.0.18"
-  }
+  },
+  "type": "module"
 }
