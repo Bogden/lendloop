@@ -15,7 +15,8 @@
     "format": "prettier --write app components convex lib review/app scripts tests",
     "e2e": "playwright test",
     "flow": "node scripts/flow.mjs",
-    "workflows": "node automation/export.mjs"
+    "workflows": "node automation/export.mjs",
+    "test:live": "node tests/live.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.3",
