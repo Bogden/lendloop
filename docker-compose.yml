@@ -1,0 +1,22 @@
+# Optional dedicated n8n instance. On Linux host networking lets n8n reach
+# local Convex while keeping both of its own listeners on 127.0.0.1.
+name: lendloop
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.20@sha256:3c9a1d50887db9e6b4ba90cc68528c92ec0bf13527be0ad9ef3220434e456899
+    init: true
+    network_mode: host
+    working_dir: /kit
+    entrypoint: ["node", "scripts/container.mjs"]
+    environment:
+      EVENT_SECRET: ${EVENT_SECRET:?Supply the event key}
+      CALLBACK_SECRET: ${CALLBACK_SECRET:?Supply the callback key}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Supply an independent storage key}
+      CONVEX_SITE_URL: ${CONVEX_SITE_URL:-http://127.0.0.1:3211}
+    volumes:
+      - data:/home/node/.n8n
+      - ./scripts:/kit/scripts:ro
+      - ./automation/export.mjs:/kit/automation/export.mjs:ro
+      - ./automation/workflows:/kit/automation/workflows:ro
+volumes:
+  data:

@@ -1,0 +1,6 @@
+# Before putting real people on the board
+
+- **Deployment.** Exercise actual Clerk login, logout, issuer and audience rejection in staging. Replace the single configured admin subject with managed, auditable grants if there is more than one moderator. Require MFA for admin access.
+- **Delivery.** The atomic notice is the mock side effect. For real mail, introduce a provider that accepts the event or loan-day key, track attempts separately and reconcile lost responses. A database transaction alone cannot promise exactly-once mail delivery. Resolve contact details inside a narrow delivery service.
+- **Operations.** Alert outside n8n on stale heartbeats, queue age and failed events. Retry an interrupted sweep after recovery. Use isolated external task runners, patched dependencies, managed secrets, key rotation, tested backups and a separate monitoring channel if Convex is unavailable. Keep workflow execution data out of logs.
+- **Capacity and privacy.** Rate-limit user writes and webhook traffic, cap request bytes at ingress, paginate overdue batches before 500 and review the 40-pending limit. Define erasure and retention for removed listings, audit events, aliases and receipts. Give moderation and abusive-content handling a named owner.
