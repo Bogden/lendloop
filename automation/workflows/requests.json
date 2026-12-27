@@ -1,0 +1,301 @@
+{
+  "id": "llEvents00000001",
+  "name": "LendLoop / request notifications",
+  "active": true,
+  "nodes": [
+    {
+      "id": "0694e1e2-f841-05ee-dfa9-2b9b76365f58",
+      "name": "Receive signed POST",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-events",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "03ae23cb-afba-6457-b474-3dbaa48b0f37"
+    },
+    {
+      "id": "8e8c2f61-2ff8-ad2e-89f9-9fff504e7f02",
+      "name": "Recompute signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "encoding": "hex",
+        "dataPropertyName": "mac",
+        "value": "={{ ['v1','POST','/webhook/lendloop-events',$json.headers['x-loop-time'],$json.body?.payload].join('\\n') }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "llVerifyEvent001",
+          "name": "LendLoop / verify events"
+        }
+      }
+    },
+    {
+      "id": "07120cda-ef98-cbed-d1be-b1e17d5c0418",
+      "name": "Check time and MAC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { timingSafeEqual } = require(\"crypto\");\nconst { headers, body, mac } = $input.first().json;\nconst time = headers[\"x-loop-time\"];\nconst sig = headers[\"x-loop-signature\"];\nconst valid = typeof body?.payload === \"string\" && body.payload.length <= 2048 &&\n  Object.keys(body).length === 1 && /^\\d{10}$/.test(time) &&\n  Math.abs(Math.floor(Date.now()/1000) - Number(time)) <= 300 &&\n  /^[0-9a-f]{64}$/.test(sig) &&\n  timingSafeEqual(Buffer.from(mac, \"hex\"), Buffer.from(sig,\"hex\"));\nreturn [{json:valid ? {ok:true, data:JSON.parse(body.payload)} : {ok:false}}];"
+      }
+    },
+    {
+      "id": "0af69c1a-2dbb-af2a-0379-261904746800",
+      "name": "Authenticated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        690,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b0886939-106f-5714-e923-65aef3ae1d0f",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d61e6a1a-029e-cfa2-f422-bb3a9f2ef132",
+      "name": "Reject",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        920,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "312921d4-ed8e-fc54-07a1-1879c051d8c5",
+      "name": "Prepare Log notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { event, status } = $input.first().json.data;\nconst messages = {\n  requested:\"Someone would like to borrow your tool.\",\n  approved:\"Your request was approved.\",\n  declined:\"Your request was declined.\",\n  withdrawn:\"The borrower withdrew their request.\",\n  returned:\"The lender recorded your return.\"\n};\nif (!Object.hasOwn(messages,status)) throw Error(\"Unexpected event\");\nconst bodies = [{ event, message:messages[status] }];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
+      }
+    },
+    {
+      "id": "a60ccad2-cc00-131d-b632-a88ab6bd5338",
+      "name": "Sign Log notification",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1150,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "encoding": "hex",
+        "dataPropertyName": "mac",
+        "value": "={{ ['v1','POST','/automation/receipt',$json.time,$json.payload].join('\\n') }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "llSignReceipt001",
+          "name": "LendLoop / sign callbacks"
+        }
+      }
+    },
+    {
+      "id": "35e040c7-c6ac-3155-84c7-f0bdd288428a",
+      "name": "Log notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3211/automation/receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-loop-time",
+              "value": "={{ $json.time }}"
+            },
+            {
+              "name": "x-loop-signature",
+              "value": "={{ $json.mac }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}",
+        "options": {
+          "timeout": 5000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "fb6f9d63-3053-06fb-d14d-c403eee86c95",
+      "name": "Acknowledge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1610,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":true}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive signed POST": {
+      "main": [
+        [
+          {
+            "node": "Recompute signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recompute signature": {
+      "main": [
+        [
+          {
+            "node": "Check time and MAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check time and MAC": {
+      "main": [
+        [
+          {
+            "node": "Authenticated?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authenticated?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Log notification": {
+      "main": [
+        [
+          {
+            "node": "Sign Log notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Log notification": {
+      "main": [
+        [
+          {
+            "node": "Log notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log notification": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "UTC",
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "errorWorkflow": "llErrors00000001"
+  }
+}

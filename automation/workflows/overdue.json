@@ -1,0 +1,609 @@
+{
+  "id": "llOverdue0000001",
+  "name": "LendLoop / daily overdue reminders",
+  "active": true,
+  "nodes": [
+    {
+      "id": "b0bf9ec5-8ff7-0555-e48f-fa8a309ed027",
+      "name": "Receive signed POST",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-sweep",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "440bd87c-1130-347b-d55d-bec4efce623b"
+    },
+    {
+      "id": "bfc80923-6a34-04c0-b8d4-fd5b3cd6d27c",
+      "name": "Recompute signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "encoding": "hex",
+        "dataPropertyName": "mac",
+        "value": "={{ ['v1','POST','/webhook/lendloop-sweep',$json.headers['x-loop-time'],$json.body?.payload].join('\\n') }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "llVerifyEvent001",
+          "name": "LendLoop / verify events"
+        }
+      }
+    },
+    {
+      "id": "34056ec8-6170-6d45-7d02-e70ff8c6a43f",
+      "name": "Check time and MAC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { timingSafeEqual } = require(\"crypto\");\nconst { headers, body, mac } = $input.first().json;\nconst time = headers[\"x-loop-time\"];\nconst sig = headers[\"x-loop-signature\"];\nconst valid = typeof body?.payload === \"string\" && body.payload.length <= 2048 &&\n  Object.keys(body).length === 1 && /^\\d{10}$/.test(time) &&\n  Math.abs(Math.floor(Date.now()/1000) - Number(time)) <= 300 &&\n  /^[0-9a-f]{64}$/.test(sig) &&\n  timingSafeEqual(Buffer.from(mac, \"hex\"), Buffer.from(sig,\"hex\"));\nreturn [{json:valid ? {ok:true, data:JSON.parse(body.payload)} : {ok:false}}];"
+      }
+    },
+    {
+      "id": "0b6df51e-eba0-1935-cb25-c73753352283",
+      "name": "Authenticated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        690,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b0886939-106f-5714-e923-65aef3ae1d0f",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "aa91f5be-fddf-4f15-c550-3273f3934778",
+      "name": "Reject",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        920,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "0a076e4a-a281-331e-1255-ac6046d844ad",
+      "name": "Run now",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        920,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":true}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "ca8675cb-9339-1226-8b2f-e0b5db6bdeca",
+      "name": "Every day at 09 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        920,
+        -180
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e8b300ba-662a-1c70-c545-357b8ceba6a9",
+      "name": "Prepare Find overdue loans",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1150,
+        -180
+      ],
+      "parameters": {
+        "jsCode": "const bodies = [{}];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
+      }
+    },
+    {
+      "id": "8c10d246-8293-aa42-1c54-fee4b30fd567",
+      "name": "Sign Find overdue loans",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        -180
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "encoding": "hex",
+        "dataPropertyName": "mac",
+        "value": "={{ ['v1','POST','/automation/overdue',$json.time,$json.payload].join('\\n') }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "llSignReceipt001",
+          "name": "LendLoop / sign callbacks"
+        }
+      }
+    },
+    {
+      "id": "07621207-f05b-e0f1-68ec-46327f8b0db1",
+      "name": "Find overdue loans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1610,
+        -180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3211/automation/overdue",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-loop-time",
+              "value": "={{ $json.time }}"
+            },
+            {
+              "name": "x-loop-signature",
+              "value": "={{ $json.mac }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}",
+        "options": {
+          "timeout": 5000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "8bb293a5-453d-8389-3e22-f2602523d990",
+      "name": "Anything due?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1840,
+        -180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "66120d8b-4f64-0137-ba7f-ed7c32a7a30f",
+              "leftValue": "={{ $json.items.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "bb0e7d1b-61e1-4542-0f43-6ff5e48f43d5",
+      "name": "Prepare Log each reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2070,
+        -360
+      ],
+      "parameters": {
+        "jsCode": "const bodies = $input.first().json.items.map(({loan,day}) => ({\n  loan, day, message:\"Your loan is overdue. Please return the tool.\"\n}));\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
+      }
+    },
+    {
+      "id": "b427d0c2-f9db-2d50-ea88-56ad9cbc5ef5",
+      "name": "Sign Log each reminder",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2300,
+        -360
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "encoding": "hex",
+        "dataPropertyName": "mac",
+        "value": "={{ ['v1','POST','/automation/reminder',$json.time,$json.payload].join('\\n') }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "llSignReceipt001",
+          "name": "LendLoop / sign callbacks"
+        }
+      }
+    },
+    {
+      "id": "42e3f363-888d-d439-ff37-5dfb65e9cff8",
+      "name": "Log each reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2530,
+        -360
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3211/automation/reminder",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-loop-time",
+              "value": "={{ $json.time }}"
+            },
+            {
+              "name": "x-loop-signature",
+              "value": "={{ $json.mac }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}",
+        "options": {
+          "timeout": 5000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "483e871b-a0de-ad73-3340-6ea9df8a1b14",
+      "name": "Prepare Record completed run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2760,
+        -180
+      ],
+      "parameters": {
+        "jsCode": "const bodies = [{run:String($execution.id)}];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
+      }
+    },
+    {
+      "id": "1a36899b-97cb-3c0d-baf3-2e53401e6d85",
+      "name": "Sign Record completed run",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2990,
+        -180
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "encoding": "hex",
+        "dataPropertyName": "mac",
+        "value": "={{ ['v1','POST','/automation/complete',$json.time,$json.payload].join('\\n') }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "llSignReceipt001",
+          "name": "LendLoop / sign callbacks"
+        }
+      }
+    },
+    {
+      "id": "e75396c0-3b5e-9699-b2df-417a710a4f24",
+      "name": "Record completed run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3220,
+        -180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3211/automation/complete",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-loop-time",
+              "value": "={{ $json.time }}"
+            },
+            {
+              "name": "x-loop-signature",
+              "value": "={{ $json.mac }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}",
+        "options": {
+          "timeout": 5000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "Receive signed POST": {
+      "main": [
+        [
+          {
+            "node": "Recompute signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recompute signature": {
+      "main": [
+        [
+          {
+            "node": "Check time and MAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check time and MAC": {
+      "main": [
+        [
+          {
+            "node": "Authenticated?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authenticated?": {
+      "main": [
+        [
+          {
+            "node": "Run now",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every day at 09 UTC": {
+      "main": [
+        [
+          {
+            "node": "Prepare Find overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Find overdue loans": {
+      "main": [
+        [
+          {
+            "node": "Sign Find overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Find overdue loans": {
+      "main": [
+        [
+          {
+            "node": "Find overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Prepare Find overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find overdue loans": {
+      "main": [
+        [
+          {
+            "node": "Anything due?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything due?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log each reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Record completed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Log each reminder": {
+      "main": [
+        [
+          {
+            "node": "Sign Log each reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Log each reminder": {
+      "main": [
+        [
+          {
+            "node": "Log each reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log each reminder": {
+      "main": [
+        [
+          {
+            "node": "Prepare Record completed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Record completed run": {
+      "main": [
+        [
+          {
+            "node": "Sign Record completed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Record completed run": {
+      "main": [
+        [
+          {
+            "node": "Record completed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "UTC",
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "errorWorkflow": "llErrors00000001"
+  }
+}

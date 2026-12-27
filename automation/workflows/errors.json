@@ -1,0 +1,139 @@
+{
+  "id": "llErrors00000001",
+  "name": "LendLoop / workflow failures",
+  "active": true,
+  "nodes": [
+    {
+      "id": "3b03b2ed-d977-6816-b7ec-f55c706c408b",
+      "name": "On failure",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a31e2ff9-ff2e-952b-3898-ad1adc556330",
+      "name": "Prepare Report failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { workflow,execution,trigger } = $input.first().json;\nconst source = workflow?.id === \"llOverdue0000001\" ? \"overdue\" : \"requests\";\nconst bodies = [{run:String(execution?.id ?? $execution.id),source}];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
+      }
+    },
+    {
+      "id": "e56c91bb-c3c3-830d-b1b9-49ea9ec5d01d",
+      "name": "Sign Report failure",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "encoding": "hex",
+        "dataPropertyName": "mac",
+        "value": "={{ ['v1','POST','/automation/failure',$json.time,$json.payload].join('\\n') }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "llSignReceipt001",
+          "name": "LendLoop / sign callbacks"
+        }
+      }
+    },
+    {
+      "id": "886e1cf8-b5fb-b46e-08bd-37ccec49ecb9",
+      "name": "Report failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        690,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3211/automation/failure",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-loop-time",
+              "value": "={{ $json.time }}"
+            },
+            {
+              "name": "x-loop-signature",
+              "value": "={{ $json.mac }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}",
+        "options": {
+          "timeout": 5000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "On failure": {
+      "main": [
+        [
+          {
+            "node": "Prepare Report failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Report failure": {
+      "main": [
+        [
+          {
+            "node": "Sign Report failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Report failure": {
+      "main": [
+        [
+          {
+            "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "UTC",
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
