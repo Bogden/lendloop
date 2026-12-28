@@ -164,13 +164,7 @@ async function main() {
 
   web = spawn(
     resolve("node_modules/.bin/next"),
-    [
-      "dev",
-      ...(clerk ? [] : ["review"]),
-      "--hostname",
-      host,
-      "--webpack",
-    ],
+    ["dev", ...(clerk ? [] : ["review"]), "--hostname", host, "--webpack"],
     {
       stdio: ["ignore", "ignore", "inherit"],
       env: {
@@ -199,7 +193,7 @@ async function main() {
   say(
     "LendLoop is ready at " +
       url +
-      (clerk ? "" : ". Choose Maya, Theo or Sam.") +
+      (clerk ? "." : ". Choose Maya, Theo or Sam.") +
       " Ctrl+C stops and removes everything.",
   );
 }

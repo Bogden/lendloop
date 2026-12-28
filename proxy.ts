@@ -8,6 +8,7 @@ export default clerkMiddleware({
     strict: true,
     directives: {
       "connect-src": [convex, convex.replace(/^http/, "ws")],
+      "img-src": ["data:"],
       "base-uri": ["none"],
       "object-src": ["none"],
       "frame-ancestors": ["none"],
