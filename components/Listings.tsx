@@ -340,8 +340,9 @@ export function ToolDialog({ panel, today, close, report }: DialogProps) {
         )}
         {kind === "remove" && (
           <p>
-            This hides the listing and declines pending requests. Approved loans
-            stay on the books until returned.
+            This hides the listing, declines open requests and cancels bookings
+            that have not started. A tool that is out stays on your list until
+            it is back.
           </p>
         )}
         {kind === "trust" && (
