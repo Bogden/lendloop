@@ -4,7 +4,7 @@ import { ClerkBoard } from "./ClerkBoard";
 export const dynamic = "force-dynamic";
 export default function Page() {
   return (
-    <ClerkProvider>
+    <ClerkProvider dynamic>
       <ClerkBoard />
     </ClerkProvider>
   );
