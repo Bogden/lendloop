@@ -8,10 +8,7 @@
       "name": "On failure",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
-      "position": [
-        0,
-        0
-      ],
+      "position": [0, 0],
       "parameters": {}
     },
     {
@@ -19,12 +16,9 @@
       "name": "Prepare Report failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        230,
-        0
-      ],
+      "position": [230, 0],
       "parameters": {
-        "jsCode": "const { workflow,execution,trigger } = $input.first().json;\nconst source = workflow?.id === \"llOverdue0000001\" ? \"overdue\" : \"requests\";\nconst bodies = [{run:String(execution?.id ?? $execution.id),source}];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
+        "jsCode": "const { workflow,execution,trigger } = $input.first().json;\nconst source = workflow?.id === \"llOverdue0000001\" ? \"overdue\" : \"requests\";\nconst bodies = [{run:(execution?.id ?? $execution.id) + \"-\" + Date.now(),source}];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
       }
     },
     {
@@ -32,10 +26,7 @@
       "name": "Sign Report failure",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
-      "position": [
-        460,
-        0
-      ],
+      "position": [460, 0],
       "parameters": {
         "action": "hmac",
         "type": "SHA256",
@@ -56,13 +47,10 @@
       "name": "Report failure",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        690,
-        0
-      ],
+      "position": [690, 0],
       "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:3211/automation/failure",
+        "url": "http://convex:3211/automation/failure",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

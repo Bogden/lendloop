@@ -1,21 +1,22 @@
-// Trusted local fixture operator only. Never accepts a target URL or credentials.
-// These assertions run against actual Convex processes and imported n8n graphs.
+// Attacks the running demo: real Convex, real n8n, the exported workflows.
+// Run it with `npm run test:live` while `npm run demo` is up.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api.js";
 import { day } from "../lib/board.ts";
 import { sign } from "../lib/wire.ts";
-import { sweep } from "../scripts/sweep.mjs";
+import { messages } from "../lib/messages.ts";
+import { docker, toN8n } from "../scripts/stack.mjs";
 
-const { tokens, events, callbacks } = JSON.parse(
-  readFileSync(".review/current.json", "utf8"),
-);
-const site = "http://127.0.0.1:3211",
-  n8n = "http://127.0.0.1:5678";
+const {
+  tokens,
+  EVENT_SECRET: events,
+  CALLBACK_SECRET: callbacks,
+} = JSON.parse(readFileSync(".review/current.json", "utf8"));
+const site = "http://127.0.0.1:3211";
 function client(token) {
   const c = new ConvexHttpClient("http://127.0.0.1:3210", { logger: false });
   if (token) c.setAuth(token);
@@ -26,13 +27,11 @@ const visitor = client(),
   second = client(tokens.Maya),
   borrower = client(tokens.Theo),
   admin = client(tokens.Sam);
-const page = { paginationOpts: { numItems: 64, cursor: null } };
+const page = { paginationOpts: { numItems: 50, cursor: null } };
 const health = () => admin.query(api.delivery.health, {});
 const rows = async () =>
   (await admin.query(api.loans.list, { view: "all", ...page })).page;
 const where = async (id) => (await rows()).find((loan) => loan.id === id);
-const flow = (state) =>
-  execFileSync(process.execPath, ["scripts/flow.mjs", state]);
 const pass = (label) => console.log("PASS  " + label);
 async function until(description, fn, seconds = 48) {
   const end = Date.now() + 1000 * seconds;
@@ -70,6 +69,15 @@ pass(
   "Public projection contains only category and name. Member and admin reads refused.",
 );
 
+const inside = JSON.parse(
+  docker("ps", "--format", "json", "n8n").trim().split("\n")[0],
+);
+assert(!/->/.test(inside.Ports ?? ""));
+assert.throws(() =>
+  docker("exec", "-T", "n8n", "wget", "-T", "4", "-qO-", "https://example.com"),
+);
+pass("n8n has no port on this machine and no way out to the internet.");
+
 const eventPath = "/webhook/lendloop-events";
 const fake = JSON.stringify({ event: "nonexistent", status: "requested" });
 const envelope = JSON.stringify({ payload: fake });
@@ -81,11 +89,8 @@ for (const [headers, body] of [
   [await sign(events, eventPath, fake, Date.now() - 360000), envelope],
   [await sign(callbacks, eventPath, fake), envelope],
 ])
-  assert.equal((await send(n8n, eventPath, headers, body)).status, 401);
-assert.equal(
-  (await send(n8n, "/webhook/lendloop-sweep", valid, envelope)).status,
-  401,
-);
+  assert.equal(await toN8n(eventPath, headers, body), 401);
+assert.equal(await toN8n("/webhook/lendloop-sweep", valid, envelope), 401);
 for (const path of [
   "/automation/overdue",
   "/automation/receipt",
@@ -125,7 +130,7 @@ assert(
 );
 for (let i = 0; i < 2; i++) {
   const before = (await health()).lastSweep;
-  await sweep(events);
+  await admin.mutation(api.delivery.sweepNow, {});
   await until(
     "daily completion",
     async () => (await health()).lastSweep > before,
@@ -168,19 +173,11 @@ pass(
 
 let loan, event;
 try {
-  flow("pause");
-  await until("n8n shutdown", async () => {
-    try {
-      await fetch(n8n + "/healthz", { signal: AbortSignal.timeout(1000) });
-      return false;
-    } catch {
-      return true;
-    }
-  });
+  docker("stop", "-t", "2", "n8n");
   loan = await borrower.mutation(api.loans.request, dates);
   event = await until("outage visible", async () =>
     (await health()).events.find(
-      (e) => e.status === "requested" && e.state === "queued" && e.issue,
+      (e) => e.name === input.name && e.state === "queued" && e.issue,
     ),
   );
   assert.equal((await where(loan)).notices.length, 0);
@@ -188,7 +185,7 @@ try {
     "Stopped n8n. Loan committed, no false delivery and a queued failure was visible to the admin.",
   );
 } finally {
-  flow("resume");
+  docker("start", "n8n");
 }
 const delivered = await until(
   "automatic delivery after restart",
@@ -209,7 +206,7 @@ pass(
 const receiptPath = "/automation/receipt";
 const payload = JSON.stringify({
   event: event.id,
-  message: "Someone would like to borrow your tool.",
+  message: messages.requested,
 });
 const signed = await sign(callbacks, receiptPath, payload);
 for (let i = 0; i < 2; i++) {
@@ -221,6 +218,20 @@ assert.equal((await where(loan)).notices.length, 1);
 pass(
   "Replayed a signed receipt twice. Both returned duplicate and the notice count stayed at one.",
 );
+
+const phish = JSON.stringify({
+  event: event.id,
+  message: "Your account is locked. Pay at evil.example",
+});
+const refused = await send(
+  site,
+  receiptPath,
+  await sign(callbacks, receiptPath, phish),
+  phish,
+);
+assert.equal(refused.status, 409);
+assert(!JSON.stringify(await rows()).includes("evil.example"));
+pass("The real callback key cannot put other words in front of a neighbor.");
 
 const competitor = await admin.mutation(api.loans.request, dates);
 await assert.rejects(
@@ -268,13 +279,13 @@ const beforeFailure = (await health()).runs.find(
   (r) => r.result === "failed",
 )?.at;
 const bad = JSON.stringify({ status: "unknown", event: "fixture" });
-const failure = await send(
-  n8n,
-  eventPath,
-  await sign(events, eventPath, bad),
-  JSON.stringify({ payload: bad }),
+assert(
+  (await toN8n(
+    eventPath,
+    await sign(events, eventPath, bad),
+    JSON.stringify({ payload: bad }),
+  )) >= 400,
 );
-assert(failure.status >= 400);
 await until("error workflow report", async () =>
   (await health()).runs.some(
     (r) =>

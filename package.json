@@ -7,16 +7,18 @@
   },
   "scripts": {
     "demo": "node scripts/demo.mjs",
-    "dev": "next dev --hostname 127.0.0.1",
-    "build": "next build",
-    "start": "next start --hostname 127.0.0.1",
+    "demo:clerk": "node scripts/demo.mjs --clerk",
+    "flow": "node scripts/flow.mjs",
+    "attack": "node scripts/attack.mjs",
     "check": "tsc --noEmit && vitest run",
     "test": "vitest run",
-    "format": "prettier --write app components convex lib review/app scripts tests",
+    "test:live": "node tests/live.mjs",
     "e2e": "playwright test",
-    "flow": "node scripts/flow.mjs",
+    "build": "next build",
+    "start": "next start --hostname localhost",
+    "dev": "next dev --hostname localhost",
     "workflows": "node automation/export.mjs",
-    "test:live": "node tests/live.mjs"
+    "format": "prettier --write app components convex lib review/app scripts tests"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.3",
@@ -31,11 +33,9 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
-    "@types/adm-zip": "0.5.8",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "adm-zip": "0.6.1",
     "convex-test": "0.0.76",
     "prettier": "^3.6.2",
     "typescript": "5.9.3",

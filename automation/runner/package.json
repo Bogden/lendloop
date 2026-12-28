@@ -1,7 +1,0 @@
-{
-  "name": "lendloop-workflows",
-  "private": true,
-  "dependencies": {
-    "n8n": "2.50.20"
-  }
-}

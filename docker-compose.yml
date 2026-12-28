@@ -1,22 +1,66 @@
-# Optional dedicated n8n instance. On Linux host networking lets n8n reach
-# local Convex while keeping both of its own listeners on 127.0.0.1.
+# Convex and n8n on one machine, from their official images at fixed digests.
+#
+#   browser ──127.0.0.1──> convex <──── automation (no internet, no host port) ────> n8n
+#
+# n8n is the largest and least trusted part, so it can reach one thing: Convex.
+# `npm run demo` starts this file for you. docs/n8n.md covers running it by hand.
 name: lendloop
 services:
-  n8n:
-    image: docker.n8n.io/n8nio/n8n:2.50.20@sha256:3c9a1d50887db9e6b4ba90cc68528c92ec0bf13527be0ad9ef3220434e456899
-    init: true
-    network_mode: host
-    working_dir: /kit
-    entrypoint: ["node", "scripts/container.mjs"]
+  convex:
+    # precompiled-2026-12-21-26984c6
+    image: ghcr.io/convex/convex-backend@sha256:3556a7d15dfd037b0c82c2dba3f4d7103eb800a1d11de4112a5460f336f8a06b
+    networks: [edge, automation]
+    ports:
+      - 127.0.0.1:3210:3210 # client API, for the browser
+      - 127.0.0.1:3211:3211 # HTTP actions, so you can try to forge a callback
     environment:
-      EVENT_SECRET: ${EVENT_SECRET:?Supply the event key}
-      CALLBACK_SECRET: ${CALLBACK_SECRET:?Supply the callback key}
-      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Supply an independent storage key}
-      CONVEX_SITE_URL: ${CONVEX_SITE_URL:-http://127.0.0.1:3211}
+      CONVEX_CLOUD_ORIGIN: http://127.0.0.1:3210
+      CONVEX_SITE_ORIGIN: http://127.0.0.1:3211
+      DISABLE_BEACON: "true"
+      DO_NOT_REQUIRE_SSL: "true"
+    volumes: [convex:/convex/data]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_signal: SIGINT
+    healthcheck:
+      test: curl -fsS http://127.0.0.1:3210/version
+      interval: 30s
+      start_period: 60s
+      start_interval: 1s
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.7.6@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
+    networks: [automation]
+    entrypoint: [tini, --, node, /kit/start.mjs]
+    environment:
+      # Passed through from your shell or --env-file. start.mjs moves the first
+      # two into n8n's encrypted credentials and keeps them out of its process.
+      EVENT_SECRET:
+      CALLBACK_SECRET:
+      N8N_ENCRYPTION_KEY:
+      CONVEX_SITE_URL: ${CONVEX_SITE_URL:-http://convex:3211}
+      N8N_DISABLE_UI: "true"
     volumes:
-      - data:/home/node/.n8n
-      - ./scripts:/kit/scripts:ro
-      - ./automation/export.mjs:/kit/automation/export.mjs:ro
-      - ./automation/workflows:/kit/automation/workflows:ro
+      - n8n:/home/node/.n8n
+      - ./automation:/kit:ro
+    read_only: true
+    tmpfs: [/tmp, /home/node/.cache]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1500m
+    pids_limit: 256
+    healthcheck:
+      # Healthy means: the workflow is live and it refuses an unsigned request.
+      test: [CMD, node, /kit/healthy.mjs]
+      interval: 60s
+      timeout: 10s
+      start_period: 120s
+      start_interval: 2s
+
+networks:
+  edge:
+  automation:
+    internal: true
 volumes:
-  data:
+  convex:
+  n8n:

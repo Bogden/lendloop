@@ -1,25 +1,22 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+// Turn n8n off and on, run the daily check, or read the n8n log.
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { sweep } from "./sweep.mjs";
-const { events, dir } = JSON.parse(
-  readFileSync(".review/current.json", "utf8"),
-);
-if (!dir.startsWith(resolve(".review") + "/run-"))
-  throw Error("Run from the review checkout.");
-const file = resolve(dir, "pause");
-switch (process.argv[2]) {
-  case "pause":
-    writeFileSync(file, "");
-    console.log("Stopping n8n. Watch the demo terminal.");
-    break;
-  case "resume":
-    rmSync(file, { force: true });
-    console.log("Starting n8n. Watch the demo terminal.");
-    break;
-  case "sweep":
-    await sweep(events);
-    console.log("Sweep accepted. Check All loans for completion.");
-    break;
-  default:
-    throw Error("Choose pause, resume or sweep.");
-}
+import { docker, run } from "./stack.mjs";
+
+const commands = {
+  pause: () => docker("stop", "-t", "3", "n8n"),
+  resume: () => docker("start", "n8n"),
+  logs: () => docker("logs", "--tail", "60", "n8n"),
+  sweep: () =>
+    run(resolve("node_modules/.bin/convex"), ["run", "delivery:sweep"], {
+      env: {
+        CONVEX_SELF_HOSTED_URL: "http://127.0.0.1:3210",
+        CONVEX_SELF_HOSTED_ADMIN_KEY: JSON.parse(
+          readFileSync(".review/current.json", "utf8"),
+        ).admin,
+      },
+    }),
+};
+const command = commands[process.argv[2]];
+if (!command) throw Error("Choose pause, resume, sweep or logs.");
+console.log((await command()) || "Done.");

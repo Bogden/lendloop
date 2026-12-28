@@ -8,10 +8,7 @@
       "name": "Receive signed POST",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
-      "position": [
-        0,
-        0
-      ],
+      "position": [0, 0],
       "parameters": {
         "httpMethod": "POST",
         "path": "lendloop-sweep",
@@ -25,10 +22,7 @@
       "name": "Recompute signature",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
-      "position": [
-        230,
-        0
-      ],
+      "position": [230, 0],
       "parameters": {
         "action": "hmac",
         "type": "SHA256",
@@ -49,10 +43,7 @@
       "name": "Check time and MAC",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        460,
-        0
-      ],
+      "position": [460, 0],
       "parameters": {
         "jsCode": "const { timingSafeEqual } = require(\"crypto\");\nconst { headers, body, mac } = $input.first().json;\nconst time = headers[\"x-loop-time\"];\nconst sig = headers[\"x-loop-signature\"];\nconst valid = typeof body?.payload === \"string\" && body.payload.length <= 2048 &&\n  Object.keys(body).length === 1 && /^\\d{10}$/.test(time) &&\n  Math.abs(Math.floor(Date.now()/1000) - Number(time)) <= 300 &&\n  /^[0-9a-f]{64}$/.test(sig) &&\n  timingSafeEqual(Buffer.from(mac, \"hex\"), Buffer.from(sig,\"hex\"));\nreturn [{json:valid ? {ok:true, data:JSON.parse(body.payload)} : {ok:false}}];"
       }
@@ -62,10 +53,7 @@
       "name": "Authenticated?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        690,
-        0
-      ],
+      "position": [690, 0],
       "parameters": {
         "conditions": {
           "options": {
@@ -95,10 +83,7 @@
       "name": "Reject",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
-      "position": [
-        920,
-        180
-      ],
+      "position": [920, 180],
       "parameters": {
         "respondWith": "json",
         "responseBody": "{\"ok\":false}",
@@ -112,10 +97,7 @@
       "name": "Run now",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
-      "position": [
-        920,
-        0
-      ],
+      "position": [920, 0],
       "parameters": {
         "respondWith": "json",
         "responseBody": "{\"ok\":true}",
@@ -129,10 +111,7 @@
       "name": "Every day at 09 UTC",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [
-        920,
-        -180
-      ],
+      "position": [920, -180],
       "parameters": {
         "rule": {
           "interval": [
@@ -151,10 +130,7 @@
       "name": "Prepare Find overdue loans",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1150,
-        -180
-      ],
+      "position": [1150, -180],
       "parameters": {
         "jsCode": "const bodies = [{}];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
       }
@@ -164,10 +140,7 @@
       "name": "Sign Find overdue loans",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
-      "position": [
-        1380,
-        -180
-      ],
+      "position": [1380, -180],
       "parameters": {
         "action": "hmac",
         "type": "SHA256",
@@ -188,13 +161,10 @@
       "name": "Find overdue loans",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        1610,
-        -180
-      ],
+      "position": [1610, -180],
       "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:3211/automation/overdue",
+        "url": "http://convex:3211/automation/overdue",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -230,10 +200,7 @@
       "name": "Anything due?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        1840,
-        -180
-      ],
+      "position": [1840, -180],
       "parameters": {
         "conditions": {
           "options": {
@@ -263,10 +230,7 @@
       "name": "Prepare Log each reminder",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        2070,
-        -360
-      ],
+      "position": [2070, -360],
       "parameters": {
         "jsCode": "const bodies = $input.first().json.items.map(({loan,day}) => ({\n  loan, day, message:\"Your loan is overdue. Please return the tool.\"\n}));\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
       }
@@ -276,10 +240,7 @@
       "name": "Sign Log each reminder",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
-      "position": [
-        2300,
-        -360
-      ],
+      "position": [2300, -360],
       "parameters": {
         "action": "hmac",
         "type": "SHA256",
@@ -300,13 +261,10 @@
       "name": "Log each reminder",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        2530,
-        -360
-      ],
+      "position": [2530, -360],
       "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:3211/automation/reminder",
+        "url": "http://convex:3211/automation/reminder",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -342,12 +300,9 @@
       "name": "Prepare Record completed run",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        2760,
-        -180
-      ],
+      "position": [2760, -180],
       "parameters": {
-        "jsCode": "const bodies = [{run:String($execution.id)}];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
+        "jsCode": "const bodies = [{run:$execution.id + \"-\" + Date.now()}];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
       }
     },
     {
@@ -355,10 +310,7 @@
       "name": "Sign Record completed run",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
-      "position": [
-        2990,
-        -180
-      ],
+      "position": [2990, -180],
       "parameters": {
         "action": "hmac",
         "type": "SHA256",
@@ -379,13 +331,10 @@
       "name": "Record completed run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        3220,
-        -180
-      ],
+      "position": [3220, -180],
       "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:3211/automation/complete",
+        "url": "http://convex:3211/automation/complete",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

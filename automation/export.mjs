@@ -11,7 +11,8 @@ export const outbound = {
   id: "llSignReceipt001",
   name: "LendLoop / sign callbacks",
 };
-export const site = "http://127.0.0.1:3211";
+// The name Convex has on the Compose network. start.mjs swaps in a hosted origin.
+export const site = "http://convex:3211";
 const errorId = "llErrors00000001";
 const uuid = (name) =>
   createHash("sha256")
@@ -219,7 +220,8 @@ return bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));`,
   return { node, link, branch, respond, webhook, post, save };
 }
 
-export function generate() {
+export async function generate() {
+  const { messages, reminder } = await import("../lib/messages.ts");
   const events = graph("llEvents00000001", "LendLoop / request notifications");
   const sent = events.post(
     events.webhook("lendloop-events"),
@@ -228,13 +230,7 @@ export function generate() {
     0,
     "receipt",
     `const { event, status } = $input.first().json.data;
-const messages = {
-  requested:"Someone would like to borrow your tool.",
-  approved:"Your request was approved.",
-  declined:"Your request was declined.",
-  withdrawn:"The borrower withdrew their request.",
-  returned:"The lender recorded your return."
-};
+const messages = ${JSON.stringify(messages, null, 2)};
 if (!Object.hasOwn(messages,status)) throw Error("Unexpected event");
 const bodies = [{ event, message:messages[status] }];`,
   );
@@ -285,7 +281,7 @@ const bodies = [{ event, message:messages[status] }];`,
     -2,
     "reminder",
     `const bodies = $input.first().json.items.map(({loan,day}) => ({
-  loan, day, message:"Your loan is overdue. Please return the tool."
+  loan, day, message:${JSON.stringify(reminder)}
 }));`,
   );
   daily.post(
@@ -294,7 +290,9 @@ const bodies = [{ event, message:messages[status] }];`,
     12,
     -1,
     "complete",
-    "const bodies = [{run:String($execution.id)}];",
+    // Execution ids start again from 1 when the n8n volume is replaced. The time
+    // keeps a new run from looking like an old one. Retries resend these bytes.
+    'const bodies = [{run:$execution.id + "-" + Date.now()}];',
   );
   daily.link(due, "Prepare Record completed run", 1);
   daily.save("overdue");
@@ -309,7 +307,7 @@ const bodies = [{ event, message:messages[status] }];`,
     "failure",
     `const { workflow,execution,trigger } = $input.first().json;
 const source = workflow?.id === "llOverdue0000001" ? "overdue" : "requests";
-const bodies = [{run:String(execution?.id ?? $execution.id),source}];`,
+const bodies = [{run:(execution?.id ?? $execution.id) + "-" + Date.now(),source}];`,
   );
   errors.save("errors");
 }
@@ -318,4 +316,4 @@ if (
   process.argv[1] &&
   import.meta.url === new URL("file://" + process.argv[1]).href
 )
-  generate();
+  await generate();

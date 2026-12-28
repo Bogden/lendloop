@@ -8,10 +8,7 @@
       "name": "Receive signed POST",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
-      "position": [
-        0,
-        0
-      ],
+      "position": [0, 0],
       "parameters": {
         "httpMethod": "POST",
         "path": "lendloop-events",
@@ -25,10 +22,7 @@
       "name": "Recompute signature",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
-      "position": [
-        230,
-        0
-      ],
+      "position": [230, 0],
       "parameters": {
         "action": "hmac",
         "type": "SHA256",
@@ -49,10 +43,7 @@
       "name": "Check time and MAC",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        460,
-        0
-      ],
+      "position": [460, 0],
       "parameters": {
         "jsCode": "const { timingSafeEqual } = require(\"crypto\");\nconst { headers, body, mac } = $input.first().json;\nconst time = headers[\"x-loop-time\"];\nconst sig = headers[\"x-loop-signature\"];\nconst valid = typeof body?.payload === \"string\" && body.payload.length <= 2048 &&\n  Object.keys(body).length === 1 && /^\\d{10}$/.test(time) &&\n  Math.abs(Math.floor(Date.now()/1000) - Number(time)) <= 300 &&\n  /^[0-9a-f]{64}$/.test(sig) &&\n  timingSafeEqual(Buffer.from(mac, \"hex\"), Buffer.from(sig,\"hex\"));\nreturn [{json:valid ? {ok:true, data:JSON.parse(body.payload)} : {ok:false}}];"
       }
@@ -62,10 +53,7 @@
       "name": "Authenticated?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        690,
-        0
-      ],
+      "position": [690, 0],
       "parameters": {
         "conditions": {
           "options": {
@@ -95,10 +83,7 @@
       "name": "Reject",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
-      "position": [
-        920,
-        180
-      ],
+      "position": [920, 180],
       "parameters": {
         "respondWith": "json",
         "responseBody": "{\"ok\":false}",
@@ -112,12 +97,9 @@
       "name": "Prepare Log notification",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        920,
-        0
-      ],
+      "position": [920, 0],
       "parameters": {
-        "jsCode": "const { event, status } = $input.first().json.data;\nconst messages = {\n  requested:\"Someone would like to borrow your tool.\",\n  approved:\"Your request was approved.\",\n  declined:\"Your request was declined.\",\n  withdrawn:\"The borrower withdrew their request.\",\n  returned:\"The lender recorded your return.\"\n};\nif (!Object.hasOwn(messages,status)) throw Error(\"Unexpected event\");\nconst bodies = [{ event, message:messages[status] }];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
+        "jsCode": "const { event, status } = $input.first().json.data;\nconst messages = {\n  \"requested\": \"Someone would like to borrow your tool.\",\n  \"approved\": \"Your request was approved.\",\n  \"declined\": \"Your request was declined.\",\n  \"withdrawn\": \"The borrower withdrew their request.\",\n  \"cancelled\": \"An approved loan was cancelled.\",\n  \"expired\": \"Nobody answered in time, so your request has closed.\",\n  \"returned\": \"The lender recorded your return.\"\n};\nif (!Object.hasOwn(messages,status)) throw Error(\"Unexpected event\");\nconst bodies = [{ event, message:messages[status] }];\nconst time = String(Math.floor(Date.now()/1000));\nreturn bodies.map(body => ({json:{time, payload:JSON.stringify(body)}}));"
       }
     },
     {
@@ -125,10 +107,7 @@
       "name": "Sign Log notification",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
-      "position": [
-        1150,
-        0
-      ],
+      "position": [1150, 0],
       "parameters": {
         "action": "hmac",
         "type": "SHA256",
@@ -149,13 +128,10 @@
       "name": "Log notification",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        1380,
-        0
-      ],
+      "position": [1380, 0],
       "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:3211/automation/receipt",
+        "url": "http://convex:3211/automation/receipt",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -191,10 +167,7 @@
       "name": "Acknowledge",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
-      "position": [
-        1610,
-        0
-      ],
+      "position": [1610, 0],
       "parameters": {
         "respondWith": "json",
         "responseBody": "{\"ok\":true}",
