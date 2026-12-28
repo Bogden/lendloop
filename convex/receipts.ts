@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { day } from "../lib/board";
+import { messages, reminder } from "../lib/messages";
 
 export const acknowledge = internalMutation({
   args: { event: v.string(), message: v.string() },
@@ -8,8 +9,10 @@ export const acknowledge = internalMutation({
     const id = ctx.db.normalizeId("events", event);
     const item = id && (await ctx.db.get("events", id));
     if (!item) return "missing";
+    // Automation may say that our words were sent, never write its own.
+    if (message !== messages[item.status]) return "invalid";
     if (item.state === "sent") return "duplicate";
-    if (!item.attempts) return "invalid";
+    if (!item.attempts) return "invalid"; // nobody asked for this delivery yet
     // The logged mock delivery and its receipt are the same transaction.
     await ctx.db.insert("notices", {
       key: event,
@@ -43,6 +46,7 @@ export const remind = internalMutation({
     const id = ctx.db.normalizeId("loans", args.loan);
     const loan = id && (await ctx.db.get("loans", id));
     if (!loan) return "missing";
+    if (args.message !== reminder) return "invalid";
     const key = loan._id + "/" + args.day;
     const previous = await ctx.db
       .query("notices")

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
+import { messages } from "../lib/messages";
 import { fixture, page } from "./fixture";
 
 test("every endpoint rejects a missing, modified, stale or wrong-route signature", async () => {
@@ -94,7 +95,7 @@ test("a duplicate receipt and a lost network response cannot double-log or regre
   await request();
   const item = await t.run((ctx) => ctx.db.query("events").unique());
   const event = item!._id;
-  const body = { event, message: "Someone requested your tool." };
+  const body = { event, message: messages.requested };
   expect((await post("receipt", body)).status).toBe(409);
   await t.mutation(internal.delivery.claim, { event });
   expect(await t.mutation(internal.delivery.claim, { event })).toBeNull();
@@ -172,6 +173,64 @@ test("abandoned work can be reclaimed, retry exhaustion is visible, only admins 
   await admin.mutation(api.delivery.retry, { event });
   expect((await t.run((ctx) => ctx.db.get("events", event)))?.state).toBe(
     "queued",
+  );
+});
+
+test("a valid key does not let automation write its own words to a neighbor", async () => {
+  const { t, request, post, overdue, tool, owner } = await fixture();
+  await request();
+  const event = (await t.run((ctx) => ctx.db.query("events").unique()))!._id;
+  await t.mutation(internal.delivery.claim, { event });
+  for (const message of [
+    "Your account is locked. Pay at evil.example",
+    messages.approved, // ours, but not what happened
+  ])
+    expect((await post("receipt", { event, message })).status).toBe(409);
+  await owner.mutation(api.tools.remove, { id: tool });
+  expect(await t.run((ctx) => ctx.db.query("notices").collect())).toEqual([]);
+
+  const other = await fixture();
+  const body = await other.overdue();
+  expect(
+    (await other.post("reminder", { ...body, message: "Call this number" }))
+      .status,
+  ).toBe(409);
+  void overdue;
+});
+
+test("a new n8n volume starts its run ids again and its failures still show", async () => {
+  const { post, admin } = await fixture();
+  // The workflow reports id and start time together, see automation/export.mjs.
+  expect(
+    (await post("failure", { source: "overdue", run: "1-100" })).status,
+  ).toBe(200);
+  expect((await post("complete", { run: "2-200" })).status).toBe(200);
+  const before = await admin.query(api.delivery.health, {});
+  vi.setSystemTime(Date.now() + 40 * 86400000);
+  for (const [route, body] of [
+    ["failure", { source: "overdue", run: "1-900" }],
+    ["complete", { run: "2-901" }],
+  ] as const)
+    expect(await (await post(route, body)).json()).toEqual({
+      result: "recorded",
+    });
+  const after = await admin.query(api.delivery.health, {});
+  expect(after.runs).toHaveLength(4);
+  expect(after.lastSweep).toBeGreaterThan(before.lastSweep!);
+});
+
+test("n8n may be addressed by https or as the container on the private network, nothing else", async () => {
+  const { t, request } = await fixture();
+  await request();
+  const event = (await t.run((ctx) => ctx.db.query("events").unique()))!._id;
+  vi.stubEnv("EVENT_SECRET", randomBytes(32).toString("hex"));
+  const fetch = vi.fn(async () => new Response("ok"));
+  vi.stubGlobal("fetch", fetch);
+  vi.stubEnv("N8N_ORIGIN", "http://workflow.example.invalid");
+  await t.action(internal.delivery.send, { event });
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await t.run((ctx) => ctx.db.get("events", event)))?.issue).toMatch(
+    /https/,
   );
 });
 

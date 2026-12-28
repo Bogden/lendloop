@@ -7,6 +7,7 @@ import {
   query,
 } from "./_generated/server";
 import { reject, requireAdmin } from "./access";
+import { record } from "./audit";
 import { sign } from "../lib/wire";
 
 const eventArg = { event: v.id("events") };
@@ -61,36 +62,63 @@ export const unconfirmed = internalMutation({
   },
 });
 
+// Sign a message for n8n and post it. Returns null, or what went wrong.
+async function post(path: string, body: object): Promise<string | null> {
+  try {
+    const url = new URL(path, process.env.N8N_ORIGIN);
+    // Plain http only to the n8n container on the private Compose network.
+    if (url.protocol !== "https:" && url.origin !== "http://n8n:5678")
+      return "Workflow address is not https";
+    const payload = JSON.stringify(body);
+    const response = await fetch(url.toString(), {
+      method: "POST",
+      headers: {
+        ...(await sign(process.env.EVENT_SECRET ?? "", path, payload)),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ payload }),
+      redirect: "error",
+      signal: AbortSignal.timeout(20_000),
+    });
+    return response.ok ? null : "Webhook answered " + response.status;
+  } catch {
+    return "Workflow unavailable";
+  }
+}
+
 export const send = internalAction({
   args: eventArg,
   handler: async (ctx, { event }): Promise<void> => {
     const lease = await ctx.runMutation(internal.delivery.claim, { event });
     if (!lease) return;
-    let issue = "No receipt";
-    try {
-      const path = "/webhook/lendloop-events";
-      const payload = JSON.stringify({ event, status: lease.status });
-      const headers = await sign(process.env.EVENT_SECRET ?? "", path, payload);
-      const url = new URL(path, process.env.N8N_ORIGIN);
-      if (url.protocol !== "https:" && url.hostname !== "127.0.0.1")
-        throw Error("Invalid workflow URL");
-      const response = await fetch(url.toString(), {
-        method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify({ payload }),
-        redirect: "error",
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (!response.ok) issue = "Webhook HTTP " + response.status;
-    } catch {
-      issue = "Workflow unavailable";
-    }
-    // Only an authenticated receipt marks this sent. A bare 200 is insufficient.
+    const issue = await post("/webhook/lendloop-events", {
+      event,
+      status: lease.status,
+    });
+    // Only the signed receipt marks an event as sent. A plain 200 does not.
     await ctx.runMutation(internal.delivery.unconfirmed, {
       event,
       attempt: lease.attempt,
-      issue,
+      issue: issue ?? "No receipt",
     });
+  },
+});
+
+// The daily check, on demand. It runs the same graph as the 09:00 schedule.
+export const sweep = internalAction({
+  args: {},
+  handler: async (): Promise<void> => {
+    const issue = await post("/webhook/lendloop-sweep", {});
+    if (issue) throw Error(issue);
+  },
+});
+
+export const sweepNow = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const actor = await requireAdmin(ctx);
+    await record(ctx, { actor, action: "ran the daily check" });
+    await ctx.scheduler.runAfter(0, internal.delivery.sweep, {});
   },
 });
 
@@ -115,15 +143,20 @@ export const rescue = internalMutation({
 export const retry = mutation({
   args: eventArg,
   handler: async (ctx, { event }) => {
-    await requireAdmin(ctx);
+    const actor = await requireAdmin(ctx);
     const item = await ctx.db.get("events", event);
     if (item?.state !== "failed")
-      reject("This event is not waiting for a manual retry.");
+      return reject("This event is not waiting for a manual retry.");
     await ctx.db.patch("events", event, {
       state: "queued",
       nextAt: Date.now(),
       attempts: 0,
       issue: undefined,
+    });
+    await record(ctx, {
+      actor,
+      action: "retried a notice",
+      member: item.recipient,
     });
     await ctx.scheduler.runAfter(0, internal.delivery.send, { event });
   },
@@ -154,15 +187,16 @@ export const health = query({
         source: r.source,
         at: r._creationTime,
       })),
-      events: pending
-        .flat()
-        .map((e) => ({
+      events: await Promise.all(
+        pending.flat().map(async (e) => ({
           id: e._id,
+          name: (await ctx.db.get("loans", e.loan))?.name ?? "a loan",
           state: e.state,
           attempts: e.attempts,
           issue: e.issue ?? null,
           status: e.status,
         })),
+      ),
     };
   },
 });

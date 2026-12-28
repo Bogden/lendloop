@@ -5,16 +5,36 @@ import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { fields } from "./schema";
-import { liveTool, participant, requireAdmin, viewer, reject } from "./access";
-import { pending, transition } from "./transitions";
+import {
+  bounded,
+  liveTool,
+  participant,
+  requireAdmin,
+  viewer,
+  reject,
+} from "./access";
+import { record } from "./audit";
+import { maxPending, open, transition } from "./transitions";
+
+const maxListings = 100;
 
 export const me = query({
   args: {},
   handler: async (ctx) => {
-    const user = await viewer(ctx);
+    const { member, alias, admin } = await viewer(ctx);
+    const waiting = member
+      ? await ctx.db
+          .query("loans")
+          .withIndex("by_waiting", (q) =>
+            q.eq("lender", member._id).eq("status", "requested"),
+          )
+          .take(10)
+      : [];
     return {
-      alias: user.member?.alias ?? user.alias,
-      role: user.admin ? ("admin" as const) : ("user" as const),
+      alias: member?.alias ?? alias,
+      role: admin ? ("admin" as const) : ("user" as const),
+      // Requests that need this person's answer, for the number on the tab.
+      waiting: waiting.length,
     };
   },
 });
@@ -38,7 +58,7 @@ export const available = query({
       .query("tools")
       .withIndex("by_live", (q) => q.eq("removed", false))
       .order("desc")
-      .paginate(paginationOpts);
+      .paginate(bounded(paginationOpts));
     const today = day();
     const visible = await Promise.all(
       result.page.map(async (tool) => {
@@ -67,7 +87,9 @@ export const list = query({
             q.eq("removed", false).eq("category", category),
           )
         : tools.withIndex("by_live", (q) => q.eq("removed", false));
-    const result = await selection.order("desc").paginate(paginationOpts);
+    const result = await selection
+      .order("desc")
+      .paginate(bounded(paginationOpts));
     const today = day();
     const rows = await Promise.all(
       result.page.map(async (tool) => {
@@ -104,10 +126,15 @@ function clean(
 ) {
   const name = input.name.trim(),
     description = input.description.trim();
-  if (!name || name.length > 60 || /[\u0000-\u001f]/.test(name))
-    reject("Use a tool name of 1 to 60 characters on one line.");
-  if (!description || description.length > 240)
-    reject("Describe the tool in 1 to 240 characters.");
+  // \p{C} covers control characters and the marks that flip reading direction.
+  if (!name || name.length > 60 || /\p{C}/u.test(name))
+    reject("Use a tool name of 1 to 60 plain characters on one line.");
+  if (
+    !description ||
+    description.length > 240 ||
+    /\p{C}/u.test(description.replace(/\r?\n/g, " "))
+  )
+    reject("Describe the tool in 1 to 240 plain characters.");
   return {
     name,
     description,
@@ -120,25 +147,38 @@ export const create = mutation({
   args: fields,
   handler: async (ctx, args) => {
     const actor = await participant(ctx);
+    const own = await ctx.db
+      .query("tools")
+      .withIndex("by_owner", (q) => q.eq("owner", actor).eq("removed", false))
+      .take(maxListings);
+    if (own.length === maxListings)
+      reject("You have 100 tools listed. Remove one to add another.");
     const tool = await ctx.db.insert("tools", {
       ...clean(args),
       owner: actor,
       removed: false,
     });
-    await ctx.db.insert("audit", { tool, actor, action: "listed" });
+    await record(ctx, { tool, actor, action: "listed" });
     return tool;
   },
 });
+
 export const edit = mutation({
   args: { id: v.id("tools"), ...fields },
   handler: async (ctx, { id, ...args }) => {
     const actor = await participant(ctx);
     const tool = await liveTool(ctx, id);
     if (tool.owner !== actor) reject("Only the lender can edit this listing.");
-    await ctx.db.patch("tools", id, clean(args));
-    await ctx.db.insert("audit", { tool: id, actor, action: "edited" });
+    const next = clean(args);
+    const changed = (Object.keys(next) as (keyof typeof next)[]).filter(
+      (field) => next[field] !== tool[field],
+    );
+    if (!changed.length) return;
+    await ctx.db.patch("tools", id, next);
+    await record(ctx, { tool: id, actor, action: "edited", fields: changed });
   },
 });
+
 export const remove = mutation({
   args: { id: v.id("tools") },
   handler: async (ctx, { id }) => {
@@ -147,24 +187,34 @@ export const remove = mutation({
     const tool = await liveTool(ctx, id);
     if (!admin && tool.owner !== actor)
       reject("You cannot remove another lender’s listing.");
-    // Keep approved loans returnable and the history readable after removal.
     await ctx.db.patch("tools", id, { removed: true });
-    for (const loan of await pending(ctx, id))
+    await record(ctx, {
+      tool: id,
+      actor,
+      action: "removed",
+      member: tool.owner,
+    });
+    for (const loan of await open(ctx, id, "requested").take(maxPending))
       await transition(ctx, loan, "declined", actor);
-    await ctx.db.insert("audit", { tool: id, actor, action: "removed" });
+    // A tool that is out still has to come back, so that loan stays open and
+    // its reminders go on. A booking that lies ahead is called off.
+    const ahead = await open(ctx, id, "approved").collect();
+    for (const loan of ahead)
+      if (loan.start > day()) await transition(ctx, loan, "cancelled", actor);
   },
 });
+
 export const trust = mutation({
   args: { id: v.id("tools"), trusted: v.boolean() },
   handler: async (ctx, { id, trusted }) => {
-    await requireAdmin(ctx);
-    const actor = await participant(ctx);
+    const actor = await requireAdmin(ctx);
     const { owner } = await liveTool(ctx, id);
-    if (owner === actor) reject("A different administrator must verify you.");
+    if (owner === actor)
+      reject("Another administrator has to do this for you.");
     await ctx.db.patch("members", owner, { trusted });
-    await ctx.db.insert("audit", {
-      tool: id,
+    await record(ctx, {
       actor,
+      member: owner,
       action: trusted ? "trusted" : "untrusted",
     });
   },

@@ -9,10 +9,12 @@
  */
 
 import type * as access from "../access.js";
+import type * as audit from "../audit.js";
 import type * as crons from "../crons.js";
 import type * as delivery from "../delivery.js";
 import type * as http from "../http.js";
 import type * as loans from "../loans.js";
+import type * as members from "../members.js";
 import type * as receipts from "../receipts.js";
 import type * as tools from "../tools.js";
 import type * as transitions from "../transitions.js";
@@ -25,10 +27,12 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  audit: typeof audit;
   crons: typeof crons;
   delivery: typeof delivery;
   http: typeof http;
   loans: typeof loans;
+  members: typeof members;
   receipts: typeof receipts;
   tools: typeof tools;
   transitions: typeof transitions;

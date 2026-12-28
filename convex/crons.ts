@@ -7,4 +7,10 @@ crons.interval(
   internal.delivery.rescue,
   {},
 );
+crons.interval(
+  "Close requests nobody answered",
+  { hours: 1 },
+  internal.loans.expire,
+  {},
+);
 export default crons;

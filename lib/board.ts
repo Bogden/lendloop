@@ -12,6 +12,8 @@ export const states = [
   "approved",
   "declined",
   "withdrawn",
+  "cancelled",
+  "expired",
   "returned",
 ] as const;
 export type Category = (typeof categories)[number];

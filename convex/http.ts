@@ -20,8 +20,10 @@ for (const route of routes) {
     method: "POST",
     path,
     handler: httpAction(async (ctx, request) => {
+      const tooLarge = json({ error: "too large" }, 413);
+      if (Number(request.headers.get("content-length")) > 2048) return tooLarge;
       const raw = await request.text();
-      if (raw.length > 2048) return json({ error: "too large" }, 413);
+      if (raw.length > 2048) return tooLarge;
       const secret = process.env.CALLBACK_SECRET;
       if (!secret || secret.length < 32)
         return json({ error: "unavailable" }, 503);

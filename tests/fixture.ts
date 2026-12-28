@@ -2,9 +2,10 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, vi } from "vitest";
 import { randomBytes } from "node:crypto";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { day } from "../lib/board";
+import { reminder } from "../lib/messages";
 import { sign } from "../lib/wire";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -17,11 +18,12 @@ export const input = {
 };
 export const dates = { start: "2028-02-29", end: "2028-03-01" };
 const callback = randomBytes(32).toString("hex");
+const issuer = "https://example.invalid";
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2028-02-29T11:00:00Z"));
-  vi.stubEnv("ADMIN_SUBJECT", "admin");
+  vi.stubEnv("CLERK_JWT_ISSUER_DOMAIN", issuer);
   vi.stubEnv("CALLBACK_SECRET", callback);
 });
 afterEach(() => {
@@ -37,12 +39,13 @@ export async function fixture() {
     t.withIdentity({
       subject,
       givenName: subject,
-      issuer: "https://example.invalid",
+      issuer,
     });
   const owner = actor("owner"),
     borrower = actor("borrower"),
     other = actor("other"),
     admin = actor("admin");
+  await t.mutation(internal.members.setRole, { user: "admin", role: "admin" });
   const tool = await owner.mutation(api.tools.create, input);
   const request = () =>
     borrower.mutation(api.loans.request, { tool, ...dates });
@@ -73,7 +76,7 @@ export async function fixture() {
   async function overdue() {
     const loan = await approved();
     vi.setSystemTime(new Date("2028-03-02T00:01:00Z"));
-    return { loan, day: day(), message: "Please return your loan." };
+    return { loan, day: day(), message: reminder };
   }
   return {
     t,

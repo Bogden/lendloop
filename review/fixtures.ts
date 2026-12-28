@@ -8,11 +8,20 @@ export const load = internalMutation({
   args: {},
   handler: async (ctx) => {
     if (await ctx.db.query("members").first()) return;
-    const person = (alias: string, trusted = false) =>
-      ctx.db.insert("members", { subject: "review-" + alias, alias, trusted });
-    const maya = await person("Maya", true),
+    const person = (
+      alias: string,
+      role: "user" | "admin" = "user",
+      trusted = false,
+    ) =>
+      ctx.db.insert("members", {
+        token: "https://review.lendloop.invalid|review-" + alias,
+        alias,
+        role,
+        trusted,
+      });
+    const maya = await person("Maya", "user", true),
       theo = await person("Theo"),
-      sam = await person("Sam");
+      sam = await person("Sam", "admin");
     const add = (
       owner: Id<"members">,
       name: string,
@@ -93,8 +102,11 @@ export const load = internalMutation({
       to: number,
       status: "requested" | "approved",
     ) {
+      const { name, category } = (await ctx.db.get("tools", tool))!;
       const id = await ctx.db.insert("loans", {
         tool,
+        name,
+        category,
         borrower,
         lender,
         start: offset(today, from),

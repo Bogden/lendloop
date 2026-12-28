@@ -12,16 +12,20 @@ const status = v.union(...states.map((s) => v.literal(s)));
 const person = v.id("members");
 export default defineSchema({
   members: defineTable({
-    subject: v.string(),
+    token: v.string(),
     alias: v.string(),
+    role: v.union(v.literal("user"), v.literal("admin")),
     trusted: v.boolean(),
-  }).index("by_subject", ["subject"]),
+  }).index("by_token", ["token"]),
   tools: defineTable({ ...fields, owner: person, removed: v.boolean() })
     .index("by_live", ["removed"])
     .index("by_category", ["removed", "category"])
     .index("by_owner", ["owner", "removed"]),
   loans: defineTable({
     tool: v.id("tools"),
+    // What was agreed. A later edit of the listing does not rewrite it.
+    name: fields.name,
+    category: fields.category,
     borrower: person,
     lender: person,
     start: v.string(),
@@ -32,15 +36,16 @@ export default defineSchema({
     .index("by_tool", ["tool", "status", "start"])
     .index("by_borrower", ["borrower", "changed"])
     .index("by_lender", ["lender", "changed"])
+    .index("by_waiting", ["lender", "status"])
     .index("by_due", ["status", "end"])
+    .index("by_start", ["status", "start"])
     .index("by_change", ["changed"]),
-  // Immutable business facts plus the delivery state. A callback names an
-  // existing event, never a user, loan, or requested business transition.
+  // One row per notification, written with the change it announces. A callback
+  // may name an event. It never names a person or asks for a change to a loan.
   events: defineTable({
     loan: v.id("loans"),
     status,
     recipient: person,
-    actor: person,
     state: v.union(
       v.literal("queued"),
       v.literal("sending"),
@@ -63,15 +68,27 @@ export default defineSchema({
     .index("by_key", ["key"])
     .index("by_loan", ["loan"]),
   audit: defineTable({
-    actor: person,
-    tool: v.id("tools"),
+    actor: v.union(person, v.literal("system"), v.literal("operator")),
     action: v.union(
-      v.literal("listed"),
-      v.literal("edited"),
-      v.literal("removed"),
-      v.literal("trusted"),
-      v.literal("untrusted"),
+      status,
+      ...(
+        [
+          "listed",
+          "edited",
+          "removed",
+          "trusted",
+          "untrusted",
+          "made admin",
+          "made user",
+          "retried a notice",
+          "ran the daily check",
+        ] as const
+      ).map((action) => v.literal(action)),
     ),
+    tool: v.optional(v.id("tools")),
+    member: v.optional(person),
+    // Names of the fields that changed, not their old and new text.
+    fields: v.optional(v.array(v.string())),
   }),
   runs: defineTable({
     key: v.string(),

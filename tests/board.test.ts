@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { invalidRange, offset, overlaps } from "../lib/board";
 import { fixture, input, page, dates } from "./fixture";
 
@@ -81,12 +81,12 @@ test("admin trust applies to the lender and is audited, members cannot self-prom
   await admin.mutation(api.tools.trust, { id: tool, trusted: true });
   const all = await admin.query(api.tools.list, { mine: false, ...page });
   expect(all.page.map((row) => row.trusted)).toEqual([true, true]);
-  expect(
-    await t.run(
-      async (ctx) =>
-        (await ctx.db.query("audit").order("desc").first())?.action,
-    ),
-  ).toBe("trusted");
+  const log = (await admin.query(api.audit.list, page)).page;
+  expect(log[0]).toMatchObject({
+    action: "trusted",
+    actor: "Neighbor",
+    member: "owner",
+  });
   expect((await owner.query(api.tools.me, {})).role).toBe("user");
 });
 
@@ -230,4 +230,179 @@ test("dates round-trip in UTC, same-day and 30-day requests count both endpoints
     invalidRange({ start: "2029-02-29", end: "2029-03-01" }, start),
   ).toMatch(/real dates/);
   expect(overlaps(dates, { start: dates.end, end: dates.end })).toBe(true);
+});
+
+test("a role comes from the operator, never from a request or a token claim", async () => {
+  const { t, other, owner, tool } = await fixture();
+  await expect(other.query(api.audit.list, page)).rejects.toThrow(
+    /administrator/,
+  );
+  // Same subject at another issuer is another person.
+  const impostor = t.withIdentity({
+    subject: "admin",
+    issuer: "https://elsewhere.invalid",
+    role: "admin",
+  });
+  await expect(impostor.query(api.audit.list, page)).rejects.toThrow(
+    /administrator/,
+  );
+  await expect(
+    impostor.mutation(api.tools.remove, { id: tool }),
+  ).rejects.toThrow(/cannot remove/);
+  // Taking the role away works on the very next call, on the same token.
+  await t.mutation(internal.members.setRole, { user: "other", role: "admin" });
+  await other.query(api.audit.list, page);
+  await t.mutation(internal.members.setRole, { user: "other", role: "user" });
+  await expect(other.query(api.audit.list, page)).rejects.toThrow(
+    /administrator/,
+  );
+  expect((await owner.query(api.tools.me, {})).role).toBe("user");
+});
+
+test("one borrower cannot fill the queue of a tool", async () => {
+  const { borrower, other, tool, owner } = await fixture();
+  const on = (n: number) => {
+    const start = offset(dates.start, 10 + n);
+    return { tool, start, end: start };
+  };
+  for (let n = 0; n < 3; n++) await borrower.mutation(api.loans.request, on(n));
+  await expect(borrower.mutation(api.loans.request, on(3))).rejects.toThrow(
+    /three open requests/,
+  );
+  await other.mutation(api.loans.request, on(3));
+  expect((await owner.query(api.tools.me, {})).waiting).toBe(4);
+});
+
+test("a member can list 100 tools and no more", async () => {
+  const { owner } = await fixture();
+  for (let n = 1; n < 100; n++)
+    await owner.mutation(api.tools.create, { ...input, name: "Tool " + n });
+  await expect(owner.mutation(api.tools.create, input)).rejects.toThrow(/100/);
+});
+
+test("either side can cancel an approved loan until it starts, and the other side hears of it", async () => {
+  const { t, owner, borrower, other, admin, tool } = await fixture();
+  const start = offset(dates.start, 5);
+  for (const actor of [owner, borrower]) {
+    const id = await borrower.mutation(api.loans.request, {
+      tool,
+      start,
+      end: start,
+    });
+    await expect(
+      owner.mutation(api.loans.act, { id, action: "cancelled" }),
+    ).rejects.toThrow(/changed/);
+    await owner.mutation(api.loans.act, { id, action: "approved" });
+    for (const stranger of [other, admin])
+      await expect(
+        stranger.mutation(api.loans.act, { id, action: "cancelled" }),
+      ).rejects.toThrow(/cannot act/);
+    await actor.mutation(api.loans.act, { id, action: "cancelled" });
+    const told = await t.run(async (ctx) => {
+      const event = await ctx.db.query("events").order("desc").first();
+      return (await ctx.db.get("members", event!.recipient))!.alias;
+    });
+    expect(told).toBe(actor === owner ? "borrower" : "owner");
+  }
+  // The day it starts it is a loan, and only a return ends it.
+  const id = await borrower.mutation(api.loans.request, {
+    tool,
+    start,
+    end: start,
+  });
+  await owner.mutation(api.loans.act, { id, action: "approved" });
+  vi.setSystemTime(new Date(start + "T00:00:01Z"));
+  await expect(
+    borrower.mutation(api.loans.act, { id, action: "cancelled" }),
+  ).rejects.toThrow(/has started/);
+});
+
+test("a lender who deletes a tool: what is out stays out, what lies ahead is called off", async () => {
+  const { owner, borrower, other, tool, approved, post } = await fixture();
+  const out = await approved();
+  const start = offset(dates.end, 5);
+  const ahead = await other.mutation(api.loans.request, {
+    tool,
+    start,
+    end: start,
+  });
+  await owner.mutation(api.loans.act, { id: ahead, action: "approved" });
+  await owner.mutation(api.tools.remove, { id: tool });
+  const status = async (who: typeof other) =>
+    (await who.query(api.loans.list, { view: "borrowing", ...page })).page[0]
+      .status;
+  expect(await status(borrower)).toBe("approved");
+  expect(await status(other)).toBe("cancelled");
+  // Deleting the listing does not get the borrower out of the reminder.
+  vi.setSystemTime(new Date("2028-03-02T09:00:00Z"));
+  expect((await (await post("overdue", {})).json()).items).toEqual([
+    { loan: out, day: "2028-03-02" },
+  ]);
+  await owner.mutation(api.loans.act, { id: out, action: "returned" });
+});
+
+test("a loan keeps the name it was agreed under, and the log says which fields changed", async () => {
+  const { owner, borrower, admin, tool, approved } = await fixture();
+  await approved();
+  await owner.mutation(api.tools.edit, {
+    ...input,
+    id: tool,
+    name: "Butter knife",
+    category: "Kitchen",
+  });
+  const [loan] = (
+    await borrower.query(api.loans.list, { view: "borrowing", ...page })
+  ).page;
+  expect(loan).toMatchObject({ name: input.name, category: input.category });
+  const [line] = (await admin.query(api.audit.list, page)).page;
+  expect(line).toMatchObject({
+    action: "edited",
+    fields: ["name", "category"],
+  });
+  expect(JSON.stringify(line)).not.toContain(input.name);
+});
+
+test("a request nobody answered closes by itself and frees its place", async () => {
+  const { t, borrower, tool, request } = await fixture();
+  await request();
+  await t.mutation(internal.loans.expire, {});
+  const status = async () =>
+    (await borrower.query(api.loans.list, { view: "borrowing", ...page }))
+      .page[0].status;
+  expect(await status()).toBe("requested");
+  vi.setSystemTime(new Date("2028-03-01T00:00:01Z"));
+  await t.mutation(internal.loans.expire, {});
+  await t.mutation(internal.loans.expire, {});
+  expect(await status()).toBe("expired");
+  expect(
+    (await t.run((ctx) => ctx.db.query("events").collect())).filter(
+      (e) => e.status === "expired",
+    ),
+  ).toHaveLength(1);
+  await borrower.mutation(api.loans.request, {
+    tool,
+    start: "2028-03-01",
+    end: "2028-03-01",
+  });
+});
+
+test("text cannot hide control characters or flip its reading direction", async () => {
+  const { owner } = await fixture();
+  for (const name of ["Drill \u202Egnp.exe", "Drill\u0007", "Dr\u200Bill"])
+    await expect(
+      owner.mutation(api.tools.create, { ...input, name }),
+    ).rejects.toThrow(/plain characters/);
+  await owner.mutation(api.tools.create, {
+    ...input,
+    name: "Bohrmaschine für Löcher",
+    description: "Two lines\nare fine.",
+  });
+});
+
+test("the server decides the page size", async () => {
+  const { t } = await fixture();
+  const result = await t.query(api.tools.available, {
+    paginationOpts: { numItems: 1e6, cursor: null },
+  });
+  expect(result.page).toHaveLength(1);
 });
