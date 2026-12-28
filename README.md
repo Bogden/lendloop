@@ -2,7 +2,7 @@
 
 Borrow what you need. Lend what you don’t.
 
-![Maya's incoming requests next to Theo's own view of the same loan](docs/board.png)
+[![Two neighbors want one drill. Approving one request declines the other.](docs/board.png)](docs/film.mp4)
 
 ```sh
 npm run demo
@@ -22,7 +22,7 @@ You need Node 24 and Docker, and nothing else: no account, no key, no install st
 
 Then look at **Audit log** as Sam: who did what, written together with the change itself.
 
-The [three-minute film](docs/film.mp4) shows the same five without starting anything. It has captions and no sound.
+The [film](docs/film.mp4) shows the same five in a minute and a half, without starting anything. It has captions and no sound.
 
 ## Architecture
 
