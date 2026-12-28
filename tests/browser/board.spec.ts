@@ -10,7 +10,8 @@ const row = (page: Page, name: string) =>
     .locator(".rows>li")
     .filter({ has: page.getByRole("heading", { name, exact: true }) });
 const tab = async (page: Page, name: string) => {
-  await page.getByRole("link", { name, exact: true }).click();
+  // A tab may carry a count, as in "Incoming requests 2 waiting for you".
+  await page.getByRole("link", { name: new RegExp("^" + name) }).click();
   await expect(
     page.getByRole("heading", { name, level: 1, exact: true }),
   ).toBeVisible();
@@ -162,9 +163,15 @@ for (const device of ["desktop", "phone"] as const) {
       await expect(page.getByText(/Daily check completed/)).toBeVisible();
       await expect(row(page, "Cordless drill")).toBeVisible();
       await snapshot("16-all-loans");
+      await tab(page, "Audit log");
+      await expect(page.locator(".audit li").first()).toBeVisible();
+      await snapshot("17-audit-log");
       await button(page, "Switch").click();
       await choose(page, "Theo");
       await expect(page.getByRole("link", { name: "All loans" })).toHaveCount(
+        0,
+      );
+      await expect(page.getByRole("link", { name: "Audit log" })).toHaveCount(
         0,
       );
       await expect(page.getByText("Automation activity")).toHaveCount(0);
