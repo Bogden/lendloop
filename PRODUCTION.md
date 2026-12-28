@@ -1,6 +1,12 @@
-# Before putting real people on the board
+# What would change for real people
 
-- **Deployment.** Exercise actual Clerk login, logout, issuer and audience rejection in staging. Replace the single configured admin subject with managed, auditable grants if there is more than one moderator. Require MFA for admin access.
-- **Delivery.** The atomic notice is the mock side effect. For real mail, introduce a provider that accepts the event or loan-day key, track attempts separately and reconcile lost responses. A database transaction alone cannot promise exactly-once mail delivery. Resolve contact details inside a narrow delivery service.
-- **Operations.** Alert outside n8n on stale heartbeats, queue age and failed events. Retry an interrupted sweep after recovery. Use isolated external task runners, patched dependencies, managed secrets, key rotation, tested backups and a separate monitoring channel if Convex is unavailable. Keep workflow execution data out of logs.
-- **Capacity and privacy.** Rate-limit user writes and webhook traffic, cap request bytes at ingress, paginate overdue batches before 500 and review the 40-pending limit. Define erasure and retention for removed listings, audit events, aliases and receipts. Give moderation and abusive-content handling a named owner.
+In the order I would do it.
+
+1. **Accounts and access.** Run Clerk in production mode with MFA required for admins. Grant the admin role with `members:setRole` from a protected pipeline and review the grants each quarter; the audit log already records them.
+2. **Real messages.** A database transaction can promise one logged notice. It cannot promise one email. Give the mail provider the event ID (or loan and day) as its idempotency key, keep addresses in the one service that sends, and record provider receipts as separate rows.
+3. **A watcher outside n8n and Convex.** Today a failed run and a missed daily check show up in the admin view. If Convex itself is down, nothing says so. Alert from outside on: last daily check older than 26 hours, any event in `failed`, oldest queued event older than ten minutes.
+4. **Patching.** Renew both image digests monthly and scan them in CI. Fail the build on a critical finding or a high one with a fix older than 30 days.
+5. **Keys.** Keep the signing keys in a secret manager. Rotate by accepting two keys for one day: add the new, switch the sender, drop the old.
+6. **Limits.** Rate-limit writes per member and requests per address at the edge. Page the overdue feed before it reaches 500 loans; above that it stops loudly today.
+7. **Data life.** Decide how long loans, notices and audit lines are kept, delete on schedule, and give a member an export and an erase that replaces the name in old loans with "Former member".
+8. **Local time.** Dates are whole UTC days. A neighborhood wants its own time zone, tested across the two clock changes.

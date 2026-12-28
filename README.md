@@ -44,13 +44,13 @@ The first two commands check types, run Vitest and compile the Clerk product. Th
 
 ## What to try breaking
 
-| Try | What holds |
-| --- | --- |
-| Edit someone else’s tool | The mutation compares the authenticated member to the stored owner. Even an admin may only moderate someone else’s listing, never edit it or decide their loans. |
-| Race two approvals | Pending dates may compete. One serializable mutation checks the indexed approved ranges, reserves the dates and declines overlapping contenders. |
-| Forge either direction | Independent HMAC-SHA256 keys cover version, POST, route, timestamp and exact payload. Receivers reject mismatches and clocks more than five minutes apart. |
-| Repeat a valid callback | A notification commits with its event receipt. A reminder uses a unique lookup on loan and UTC day in the same transaction, rechecking return status at write time. |
-| Kill n8n mid-delivery | The loan, event and scheduled send commit together. Only a verified callback marks delivery, and a minute cron recovers abandoned leases. |
+| Try                      | What holds                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Edit someone else’s tool | The mutation compares the authenticated member to the stored owner. Even an admin may only moderate someone else’s listing, never edit it or decide their loans.    |
+| Race two approvals       | Pending dates may compete. One serializable mutation checks the indexed approved ranges, reserves the dates and declines overlapping contenders.                    |
+| Forge either direction   | Independent HMAC-SHA256 keys cover version, POST, route, timestamp and exact payload. Receivers reject mismatches and clocks more than five minutes apart.          |
+| Repeat a valid callback  | A notification commits with its event receipt. A reminder uses a unique lookup on loan and UTC day in the same transaction, rechecking return status at write time. |
+| Kill n8n mid-delivery    | The loan, event and scheduled send commit together. Only a verified callback marks delivery, and a minute cron recovers abandoned leases.                           |
 
 ## Where the data goes
 
@@ -66,11 +66,11 @@ The exported graphs use stock n8n nodes. `npm run workflows` regenerates them fr
 
 Use a dedicated Clerk app, a Convex project and a dedicated n8n instance. Activate [Clerk’s Convex integration](https://docs.convex.dev/auth/clerk). Keep each value on the side below. `.env.example` shows which values belong to each service.
 
-| Location | Variables |
-| --- | --- |
-| Next `.env.local` | `NEXT_PUBLIC_CONVEX_URL` (client URL), `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
+| Location                   | Variables                                                                                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Next `.env.local`          | `NEXT_PUBLIC_CONVEX_URL` (client URL), `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`                                            |
 | Convex deployment settings | `CLERK_JWT_ISSUER_DOMAIN` (HTTPS issuer), `ADMIN_SUBJECT` (Clerk user ID), `N8N_ORIGIN` (HTTPS origin), `EVENT_SECRET`, `CALLBACK_SECRET` |
-| Compose `.env.n8n` | Same two signing secrets, independent `N8N_ENCRYPTION_KEY`, `CONVEX_SITE_URL` (HTTP actions origin, e.g. `https://…convex.site`) |
+| Compose `.env.n8n`         | Same two signing secrets, independent `N8N_ENCRYPTION_KEY`, `CONVEX_SITE_URL` (HTTP actions origin, e.g. `https://…convex.site`)          |
 
 Generate each new secret independently, for example with `openssl rand -hex 32`. Keep origins free of trailing slashes. Set the variables **before** deploying functions. Use `npm ci`, configure your own Convex deployment, run `npx convex deploy` against that project and start the product with `npm run build && npm start`. For local UI development use `npm run dev`.
 
