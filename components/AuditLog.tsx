@@ -54,8 +54,8 @@ export function AuditLog({ now }: { now: number }) {
     <>
       <p className="hint">
         Every change, newest first. Lines are added with the change itself and
-        nothing in the app can edit them. The codes on the right tell two people
-        with the same name apart.
+        nothing in the app can edit them. The short codes tell two people with
+        the same name apart.
       </p>
       <ol className="audit">
         {results.map((line) => (
