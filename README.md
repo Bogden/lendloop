@@ -6,7 +6,7 @@ A neighborhood library built with Next.js App Router, Clerk, Convex, TypeScript 
 
 ## Run it locally
 
-Use **Node 24 with npm 11**, macOS or glibc Linux on x64 or arm64, about 5 GB free, and access to npm and GitHub Releases. From the root of a fresh clone, run
+Use **Node 24.16 with npm 11**, macOS or glibc Linux on x64 or arm64, about 5 GB free, and access to npm and GitHub Releases. From the root of a fresh clone, run
 
 ```sh
 npm run demo
@@ -26,7 +26,21 @@ Ctrl+C stops the services. The next start has fresh fixtures and new credentials
 
 The product in `app/` uses Clerk’s sign-in modal, `clerkMiddleware` and `ConvexProviderWithClerk`. Convex accepts only the configured Clerk issuer with audience `convex`. The admin is one server-configured subject. No client can set a role.
 
-The review has a different Next entry point under `review/`. It refuses production builds and requires a development request on the loopback host. Its offline signer mints three 12-hour JWTs and installs a one-use public key **only in a copy** of the Convex functions. The production auth config has no fixture switch. All local identities are deliberately available to the person running the review. Use synthetic data on a trusted computer.
+The review has a different Next entry point under `review/`. It refuses production builds and requires a development request on the loopback host. Its offline signer mints three 12-hour JWTs and installs a per-run public key **only in a copy** of the Convex functions. The production auth config has no fixture switch. All local identities are deliberately available to the person running the review. Use synthetic data on a trusted computer.
+
+## Repeat the checks
+
+Keep an untouched demo running. In another terminal at the repository root, run
+
+```sh
+npm run check
+npm run build
+npx playwright install chromium --only-shell
+npm run e2e
+npm run test:live
+```
+
+The first two commands check types, run Vitest and compile the Clerk product. The Chromium tests exercise the views, keyboard dismissal, accessibility and a two-tab loan. For PNG captures set `PROOF_DIR` to an absolute directory before running `npm run e2e`. The last command intentionally stops and resumes the local workflow process, races two approvals, replays receipts and induces a failure visible in **All loans**. These last two suites change the fictional data. Restart the demo for the original board.
 
 ## What to try breaking
 
@@ -46,11 +60,11 @@ The review has a different Next entry point under `review/`. It refuses producti
 4. `convex/delivery.ts` sends **event ID and status**. `automation/workflows/requests.json` verifies, selects the notification text and signs a write-back. Convex resolves the recipient and stores a mock delivery. Only that recipient gets the message body. Participants see recent delivery times.
 5. `overdue.json` runs at 09:00 UTC and accepts a signed manual trigger. It asks `/automation/overdue` for **loan ID and UTC day** only, logs one reminder per item and writes a completion heartbeat. Above 500 overdue loans it fails visibly instead of truncating. `errors.json` sends the source and execution ID on workflow failure. HTTP nodes retry up to three attempts. The admin view shows recent failures, an overdue heartbeat and exhausted events.
 
-The exported graphs use stock n8n nodes. `npm run workflows` regenerates them from `automation/export.mjs`. The two Crypto credentials are referenced by ID. The launcher imports private temporary values, removes the import files, blocks environment access from nodes and turns off saved execution bodies. Only the built-in `crypto` module is allowed in Code nodes. Both sides use their platform’s cryptographic comparison.
+The exported graphs use stock n8n nodes. `npm run workflows` regenerates them from `automation/export.mjs`. The two Crypto credentials are referenced by ID. The editor and public API stay disabled during the review. The launcher imports private temporary values, removes the import files, blocks environment access from nodes and turns off saved execution bodies. Only the built-in `crypto` module is allowed in Code nodes. Both sides use their platform’s cryptographic comparison.
 
 ## Run the Clerk product
 
-Use a dedicated Clerk app, a Convex project and a dedicated n8n instance. Activate [Clerk’s Convex integration](https://docs.convex.dev/auth/clerk). Keep each value on the side below. `.env.example` is a map, not one shared environment file.
+Use a dedicated Clerk app, a Convex project and a dedicated n8n instance. Activate [Clerk’s Convex integration](https://docs.convex.dev/auth/clerk). Keep each value on the side below. `.env.example` shows which values belong to each service.
 
 | Location | Variables |
 | --- | --- |
@@ -70,4 +84,4 @@ It imports the credential slots and all three workflows into its own volume. The
 
 ## Verification and limits
 
-AI agents wrote the code. Verification included TypeScript, an optimized Next build, Chromium, and real signed requests between a local Convex process and a fresh n8n instance. No hosted sign-in or live message was attempted. See [production notes](PRODUCTION.md).
+AI agents wrote the code. Verification included TypeScript, an optimized Next build, Chromium, and real signed requests between a local Convex process and a fresh n8n instance. The npm path was exercised end to end. Compose configuration was validated without a Docker engine. No hosted sign-in or live message was attempted. The separate n8n dependency tree has open high and critical npm advisories. Keep this review private. See [production notes](PRODUCTION.md).
