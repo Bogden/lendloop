@@ -81,7 +81,9 @@ export default defineSchema({
           "made admin",
           "made user",
           "retried a notice",
-          "ran the daily check",
+          "asked for the daily check",
+          "joined",
+          "renamed",
         ] as const
       ).map((action) => v.literal(action)),
     ),
@@ -89,6 +91,12 @@ export default defineSchema({
     member: v.optional(person),
     // Names of the fields that changed, not their old and new text.
     fields: v.optional(v.array(v.string())),
+    // What these three were called at the time.
+    names: v.object({
+      actor: v.optional(v.string()),
+      member: v.optional(v.string()),
+      tool: v.optional(v.string()),
+    }),
   }),
   runs: defineTable({
     key: v.string(),

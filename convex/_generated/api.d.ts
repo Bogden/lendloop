@@ -16,6 +16,7 @@ import type * as http from "../http.js";
 import type * as loans from "../loans.js";
 import type * as members from "../members.js";
 import type * as receipts from "../receipts.js";
+import type * as record from "../record.js";
 import type * as tools from "../tools.js";
 import type * as transitions from "../transitions.js";
 
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   loans: typeof loans;
   members: typeof members;
   receipts: typeof receipts;
+  record: typeof record;
   tools: typeof tools;
   transitions: typeof transitions;
 }>;

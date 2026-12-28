@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
-import { record } from "./audit";
+import { record } from "./record";
 import { reject } from "./access";
 
 // Nobody can reach this from a browser. Whoever holds the deploy key runs

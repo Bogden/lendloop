@@ -1,14 +1,9 @@
 import { paginationOptsValidator } from "convex/server";
-import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
+import { query } from "./_generated/server";
 import { bounded, requireAdmin } from "./access";
 
-type Entry = Omit<Doc<"audit">, "_id" | "_creationTime">;
-
-// Every change of state writes its line in the same transaction. No function
-// updates or deletes one.
-export const record = (ctx: MutationCtx, entry: Entry) =>
-  ctx.db.insert("audit", entry);
+// Four characters of the member's ID. Two people may both be called Sam.
+const code = (id?: string) => (id && id.length > 12 ? id.slice(4, 8) : null);
 
 export const list = query({
   args: { paginationOpts: paginationOptsValidator },
@@ -18,26 +13,19 @@ export const list = query({
       .query("audit")
       .order("desc")
       .paginate(bounded(paginationOpts));
-    const page = await Promise.all(
-      result.page.map(async (line) => {
-        const tool = line.tool && (await ctx.db.get("tools", line.tool));
-        return {
-          id: line._id,
-          at: line._creationTime,
-          actor:
-            line.actor === "system" || line.actor === "operator"
-              ? line.actor
-              : await alias(ctx, line.actor),
-          action: line.action,
-          tool: tool ? tool.name : null,
-          member: line.member ? await alias(ctx, line.member) : null,
-          fields: line.fields ?? [],
-        };
-      }),
-    );
-    return { ...result, page };
+    return {
+      ...result,
+      page: result.page.map((line) => ({
+        id: line._id,
+        at: line._creationTime,
+        actor: line.names.actor ?? line.actor,
+        action: line.action,
+        tool: line.names.tool ?? null,
+        member: line.names.member ?? null,
+        own: line.member === line.actor,
+        codes: [code(line.actor), code(line.member)],
+        fields: line.fields ?? [],
+      })),
+    };
   },
 });
-
-const alias = async (ctx: QueryCtx, id: Id<"members">) =>
-  (await ctx.db.get("members", id))?.alias ?? "Former member";

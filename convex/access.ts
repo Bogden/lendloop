@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import type { PaginationOptions } from "convex/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
+import { record } from "./record";
 
 export function reject(message: string): never {
   throw new ConvexError(message);
@@ -29,15 +30,22 @@ export async function viewer(ctx: QueryCtx) {
 // The first write creates the member. Looking around leaves nothing behind.
 export async function participant(ctx: MutationCtx) {
   const { member, token, alias } = await viewer(ctx);
-  if (!member)
-    return ctx.db.insert("members", {
+  if (!member) {
+    const id = await ctx.db.insert("members", {
       token,
       alias,
       role: "user",
       trusted: false,
     });
-  if (alias !== "Neighbor" && alias !== member.alias)
-    await ctx.db.patch("members", member._id, { alias });
+    await record(ctx, { actor: id, action: "joined" });
+    return id;
+  }
+  if (alias !== "Neighbor" && alias !== member.alias) {
+    const id = member._id;
+    await ctx.db.patch("members", id, { alias });
+    const line = { actor: id, member: id, action: "renamed" as const };
+    await record(ctx, line, { actor: member.alias });
+  }
   return member._id;
 }
 
@@ -45,6 +53,12 @@ export async function requireAdmin(ctx: QueryCtx) {
   const { admin, member } = await viewer(ctx);
   if (!admin || !member) return reject("Only an administrator can do that.");
   return member._id;
+}
+
+// For an admin's writes, which also bring the admin's own name up to date.
+export async function adminParticipant(ctx: MutationCtx) {
+  await requireAdmin(ctx);
+  return participant(ctx);
 }
 
 export async function liveTool(ctx: QueryCtx, id: Id<"tools">) {

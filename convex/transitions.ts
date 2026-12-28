@@ -2,7 +2,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Status } from "../lib/board";
-import { record } from "./audit";
+import { record } from "./record";
 
 // A ceiling per tool keeps the work of one approval or removal bounded. The
 // share per borrower keeps one neighbor from filling the whole queue.

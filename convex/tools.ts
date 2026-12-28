@@ -9,11 +9,11 @@ import {
   bounded,
   liveTool,
   participant,
-  requireAdmin,
+  adminParticipant,
   viewer,
   reject,
 } from "./access";
-import { record } from "./audit";
+import { record } from "./record";
 import { maxPending, open, transition } from "./transitions";
 
 const maxListings = 100;
@@ -207,7 +207,7 @@ export const remove = mutation({
 export const trust = mutation({
   args: { id: v.id("tools"), trusted: v.boolean() },
   handler: async (ctx, { id, trusted }) => {
-    const actor = await requireAdmin(ctx);
+    const actor = await adminParticipant(ctx);
     const { owner } = await liveTool(ctx, id);
     if (owner === actor)
       reject("Another administrator has to do this for you.");

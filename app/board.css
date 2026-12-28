@@ -534,13 +534,14 @@ nav a[aria-current] {
 }
 .audit li {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-columns: 150px minmax(0, 1fr) auto;
   gap: 16px;
   padding: 13px 0;
   border-top: 1px solid var(--rule);
   overflow-wrap: anywhere;
 }
-.audit time {
+.audit time,
+.audit small {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }

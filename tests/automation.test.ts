@@ -249,3 +249,18 @@ test("error and heartbeat write-backs are idempotent and visible in admin health
     (await t.run((ctx) => ctx.db.query("runs").collect())).map((r) => r.result),
   ).toContain("failed");
 });
+
+test("a daily check that cannot reach n8n is kept as a failed run", async () => {
+  const { t, admin } = await fixture();
+  vi.stubEnv("N8N_ORIGIN", "https://flows.example.invalid");
+  vi.stubEnv("EVENT_SECRET", randomBytes(32).toString("hex"));
+  vi.stubGlobal("fetch", async () => {
+    throw Error("down");
+  });
+  await expect(t.action(internal.delivery.sweep, {})).rejects.toThrow(
+    "Workflow unavailable",
+  );
+  const health = await admin.query(api.delivery.health, {});
+  expect(health.runs[0]).toMatchObject({ source: "overdue", result: "failed" });
+  expect(health.lastSweep).toBeNull();
+});

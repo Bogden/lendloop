@@ -84,7 +84,7 @@ test("admin trust applies to the lender and is audited, members cannot self-prom
   const log = (await admin.query(api.audit.list, page)).page;
   expect(log[0]).toMatchObject({
     action: "trusted",
-    actor: "Neighbor",
+    actor: "admin",
     member: "owner",
   });
   expect((await owner.query(api.tools.me, {})).role).toBe("user");
@@ -405,4 +405,23 @@ test("the server decides the page size", async () => {
     paginationOpts: { numItems: 1e6, cursor: null },
   });
   expect(result.page).toHaveLength(1);
+});
+
+test("joining and renaming are logged, and a new name leaves old lines alone", async () => {
+  const { t, admin } = await fixture();
+  const renamed = t.withIdentity({
+    subject: "owner",
+    issuer: "https://example.invalid",
+    givenName: "Sam",
+  });
+  await renamed.mutation(api.tools.create, { ...input, name: "Rake" });
+  const log = (await admin.query(api.audit.list, page)).page;
+  expect(log.map((l) => [l.actor, l.action, l.member ?? l.tool])).toEqual([
+    ["Sam", "listed", "Rake"],
+    ["owner", "renamed", "Sam"],
+    ["owner", "listed", "Mattock"],
+    ["owner", "joined", null],
+    ["operator", "made admin", "Neighbor"],
+  ]);
+  expect(new Set(log.slice(0, 4).map((l) => l.codes[0])).size).toBe(1);
 });

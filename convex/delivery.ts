@@ -6,8 +6,8 @@ import {
   mutation,
   query,
 } from "./_generated/server";
-import { reject, requireAdmin } from "./access";
-import { record } from "./audit";
+import { reject, adminParticipant, requireAdmin } from "./access";
+import { record } from "./record";
 import { sign } from "../lib/wire";
 
 const eventArg = { event: v.id("events") };
@@ -107,17 +107,24 @@ export const send = internalAction({
 // The daily check, on demand. It runs the same graph as the 09:00 schedule.
 export const sweep = internalAction({
   args: {},
-  handler: async (): Promise<void> => {
+  handler: async (ctx): Promise<void> => {
     const issue = await post("/webhook/lendloop-sweep", {});
-    if (issue) throw Error(issue);
+    if (!issue) return;
+    // n8n cannot report its own absence, so this side writes the failed run.
+    await ctx.runMutation(internal.receipts.recordRun, {
+      run: "unreached-" + Date.now(),
+      source: "overdue",
+      result: "failed",
+    });
+    throw Error(issue);
   },
 });
 
 export const sweepNow = mutation({
   args: {},
   handler: async (ctx) => {
-    const actor = await requireAdmin(ctx);
-    await record(ctx, { actor, action: "ran the daily check" });
+    const actor = await adminParticipant(ctx);
+    await record(ctx, { actor, action: "asked for the daily check" });
     await ctx.scheduler.runAfter(0, internal.delivery.sweep, {});
   },
 });
@@ -143,7 +150,7 @@ export const rescue = internalMutation({
 export const retry = mutation({
   args: eventArg,
   handler: async (ctx, { event }) => {
-    const actor = await requireAdmin(ctx);
+    const actor = await adminParticipant(ctx);
     const item = await ctx.db.get("events", event);
     if (item?.state !== "failed")
       return reject("This event is not waiting for a manual retry.");

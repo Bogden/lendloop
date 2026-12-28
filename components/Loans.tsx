@@ -192,6 +192,8 @@ function Health({ now }: { now: number }) {
   const { busy, error, run } = useTask();
   if (!health) return <p>Loading automation activity…</p>;
   const late = !health.lastSweep || now - health.lastSweep > 26 * 3600000;
+  const latest = health.runs.find((r) => r.source === "overdue");
+  const failed = latest?.result === "failed";
   return (
     <section className="health" aria-label="Automation activity">
       <div className="line">
@@ -208,7 +210,8 @@ function Health({ now }: { now: number }) {
           Run daily check now
         </button>
       </div>
-      <p className={late ? "warn" : ""}>
+      <p className={late || failed ? "warn" : ""}>
+        {failed && "The last daily check failed " + ago(latest.at, now) + ". "}
         {health.lastSweep
           ? "Daily check completed " + ago(health.lastSweep, now) + "."
           : "No completed daily check yet."}

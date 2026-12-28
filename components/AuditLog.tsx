@@ -5,7 +5,7 @@ import { ago, PageEnd } from "./common";
 
 type Line = FunctionReturnType<typeof api.audit.list>["page"][number];
 
-function sentence({ actor, action, tool, member, fields }: Line) {
+function sentence({ actor, action, tool, member, own, fields }: Line) {
   const who = { system: "LendLoop", operator: "The operator" }[actor] ?? actor;
   switch (action) {
     case "requested":
@@ -26,9 +26,7 @@ function sentence({ actor, action, tool, member, fields }: Line) {
     case "edited":
       return who + " changed " + fields.join(" and ") + " of " + tool;
     case "removed":
-      return (
-        who + " removed " + (member === actor ? "" : member + "’s ") + tool
-      );
+      return who + " removed " + (own ? "" : member + "’s ") + tool;
     case "trusted":
       return who + " marked " + member + " as a Trusted Lender";
     case "untrusted":
@@ -38,8 +36,11 @@ function sentence({ actor, action, tool, member, fields }: Line) {
       return who + " " + action.replace("made ", "made " + member + " ");
     case "retried a notice":
       return who + " sent a notice to " + member + " again";
-    case "ran the daily check":
+    case "joined":
+    case "asked for the daily check":
       return who + " " + action;
+    case "renamed":
+      return who + " is now called " + member;
   }
 }
 
@@ -53,7 +54,8 @@ export function AuditLog({ now }: { now: number }) {
     <>
       <p className="hint">
         Every change, newest first. Lines are added with the change itself and
-        nothing in the app can edit them.
+        nothing in the app can edit them. The codes on the right tell two people
+        with the same name apart.
       </p>
       <ol className="audit">
         {results.map((line) => (
@@ -62,6 +64,9 @@ export function AuditLog({ now }: { now: number }) {
               {ago(line.at, now)}
             </time>
             <span>{sentence(line)}</span>
+            <small>
+              {[...new Set(line.codes)].filter(Boolean).join(" · ")}
+            </small>
           </li>
         ))}
       </ol>
