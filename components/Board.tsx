@@ -4,10 +4,10 @@ import { useConvexAuth, usePaginatedQuery, useQuery } from "convex/react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  BookOpen,
   LayoutGrid,
   PackageOpen,
   Plus,
+  ScrollText,
   ShieldCheck,
 } from "lucide-react";
 import { api } from "../convex/_generated/api";
@@ -16,6 +16,7 @@ import { Brand, PageEnd, SymbolTile } from "./common";
 import { Rack } from "./Rack";
 import { Listings, ToolDialog, type Panel } from "./Listings";
 import { Loans } from "./Loans";
+import { AuditLog } from "./AuditLog";
 
 function Header({
   review,
@@ -81,7 +82,9 @@ const tabs = [
   { id: "borrowing", title: "My requests", icon: ArrowUpRight },
   { id: "incoming", title: "Incoming requests", icon: ArrowDownLeft },
   { id: "all", title: "All loans", icon: ShieldCheck },
+  { id: "audit", title: "Audit log", icon: ScrollText },
 ] as const;
+const forAdmins = (id: string) => id === "all" || id === "audit";
 type View = (typeof tabs)[number]["id"];
 type Props = { signIn: ReactNode; account: ReactNode; review?: boolean };
 
@@ -102,7 +105,7 @@ function Member({
   useEffect(() => {
     function sync() {
       const target = tabs.find((t) => t.id === location.hash.slice(1));
-      setTab(target && (target.id !== "all" || admin) ? target.id : "tools");
+      setTab(target && (admin || !forAdmins(target.id)) ? target.id : "tools");
       setPanel(null);
     }
     sync();
@@ -130,7 +133,7 @@ function Member({
       <main className="wrap signed">
         <nav aria-label="Board views">
           {tabs
-            .filter((t) => admin || t.id !== "all")
+            .filter((t) => admin || !forAdmins(t.id))
             .map(({ id, title, icon: Icon }) => (
               <a
                 key={id}
@@ -139,6 +142,14 @@ function Member({
               >
                 <Icon size={18} aria-hidden />
                 {title}
+                {id === "incoming" && !!me?.waiting && (
+                  <span
+                    className="count"
+                    aria-label={me.waiting + " waiting for your answer"}
+                  >
+                    {me.waiting > 9 ? "9+" : me.waiting}
+                  </span>
+                )}
               </a>
             ))}
         </nav>
@@ -157,12 +168,6 @@ function Member({
                   List a tool
                 </button>
               )}
-              {tab === "all" && (
-                <span className="admin-note">
-                  <BookOpen size={19} />
-                  Admin view
-                </span>
-              )}
             </div>
             {tab === "tools" || tab === "mine" ? (
               <Listings
@@ -172,6 +177,8 @@ function Member({
                 today={today}
                 open={setPanel}
               />
+            ) : tab === "audit" ? (
+              <AuditLog now={now} />
             ) : (
               <Loans key={tab} view={tab} now={now} report={setNote} />
             )}

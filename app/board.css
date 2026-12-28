@@ -152,7 +152,6 @@ button:disabled {
 .actions,
 .filter,
 .form-actions,
-.admin-note,
 .meta,
 .run,
 .health h2,
@@ -304,6 +303,16 @@ nav a[aria-current] {
   background: var(--mint);
   color: var(--ink);
 }
+.count {
+  min-width: 21px;
+  padding: 2px 6px;
+  border-radius: 11px;
+  background: var(--sun);
+  color: #4c3500;
+  font-size: 13px;
+  line-height: 17px;
+  text-align: center;
+}
 .heading {
   margin-bottom: 22px;
 }
@@ -381,6 +390,7 @@ nav a[aria-current] {
   font-weight: 550;
   line-height: 1.35;
   color: var(--muted);
+  overflow: hidden;
 }
 .meta span,
 .trusted {
@@ -389,11 +399,15 @@ nav a[aria-current] {
   gap: 5px;
   overflow-wrap: anywhere;
 }
-.meta span + span:before {
-  content: "";
-  height: 0.8em;
+/* Every item carries its divider on the left. The row is pulled 13px to the
+   left and clipped, so a divider that lands at the start of a line is hidden. */
+.meta > span {
+  position: relative;
+  left: -13px;
+  margin-right: 12px;
+  padding-left: 12px;
   border-left: 1px solid #a7bdb2;
-  margin: 0 6px 0 11px;
+  line-height: 1.1;
 }
 .meta .trusted {
   color: #20614a;
@@ -507,8 +521,28 @@ nav a[aria-current] {
 .health h2 {
   font-size: 21px;
 }
+.health .line {
+  flex-wrap: wrap;
+}
 .health p {
   margin: 8px 0 12px;
+}
+.audit {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.audit li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 16px;
+  padding: 13px 0;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.audit time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .run,
 .issue {
@@ -771,17 +805,18 @@ form small {
   }
   nav {
     display: grid;
-    grid-template-columns: 1fr 1.17fr;
-    gap: 5px 4px;
-    margin: 16px 0 27px;
+    grid-template-columns: 1fr 1.42fr;
+    gap: 2px 4px;
+    margin: 12px 0 22px;
   }
   nav a {
-    font-size: 15px;
+    font-size: 14.5px;
     gap: 7px;
-    padding: 9px 10px;
+    padding: 9px 8px;
   }
-  nav a:nth-child(5) {
-    grid-column: 1/-1;
+  .audit li {
+    grid-template-columns: 1fr;
+    gap: 2px;
   }
   .heading {
     margin-bottom: 19px;
@@ -803,10 +838,6 @@ form small {
     padding: 20px 0;
     column-gap: 13px;
   }
-  .rows .listing .details {
-    grid-column: 2;
-    grid-row: auto;
-  }
   .details h2 {
     font-size: 21px;
   }
@@ -817,32 +848,35 @@ form small {
   .details .meta {
     margin-top: 7px;
   }
-  .meta span + span:before {
-    margin: 0 4px 0 8px;
+  .rows > li.listing,
+  .rows:has(.actions > button:nth-child(3)) .listing {
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .availability,
-  .listing .actions,
-  .decision {
+  .rows .listing .details {
+    grid-area: 1/2/2/-1;
+  }
+  .rows .listing .availability,
+  .rows .listing .actions {
+    grid-row: 2;
+    margin-top: 12px;
+    align-self: center;
+  }
+  .rows .listing .availability {
     grid-column: 2;
     text-align: left;
-    margin-top: 12px;
   }
-  .listing .actions {
-    grid-column: 2;
-    justify-content: flex-start;
-  }
-  .availability {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .availability small {
-    margin: 0;
+  .rows .listing .actions {
+    grid-column: 3;
+    gap: 2px;
   }
   .decision {
-    justify-items: start;
-    gap: 13px;
+    grid-column: 2;
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
   }
   .activity summary {
     font-size: 14px;
@@ -880,13 +914,6 @@ form small {
   .wrap {
     width: calc(100% - 28px);
   }
-  nav a {
-    font-size: 14px;
-    padding: 8px 6px;
-  }
-  nav a svg {
-    width: 15px;
-  }
   .brand {
     font-size: 23px;
   }
@@ -895,9 +922,6 @@ form small {
   }
   .heading h1 {
     font-size: 30px;
-  }
-  .admin-note {
-    font-size: 14px;
   }
   .catalog li > span:last-child {
     font-size: 13px;

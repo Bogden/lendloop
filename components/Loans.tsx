@@ -2,6 +2,7 @@ import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import {
   Activity,
   Bell,
+  BellRing,
   CalendarDays,
   CheckCircle2,
   RotateCcw,
@@ -25,6 +26,8 @@ const labels: Record<Status, string> = {
   approved: "Approved",
   declined: "Declined",
   withdrawn: "Withdrawn",
+  cancelled: "Cancelled",
+  expired: "Expired",
   returned: "Returned",
 };
 
@@ -76,12 +79,16 @@ function LoanRow({ loan, view, now, report }: Props & { loan: Loan }) {
   const today = day(now);
   const overdue = loan.status === "approved" && loan.end < today;
   const stale = pending && loan.start < today;
-  function action(next: Exclude<Status, "requested">) {
+  function action(next: Exclude<Status, "requested" | "expired">) {
     void run(
       () => act({ id: loan.id, action: next }),
       () =>
         report(
-          next === "returned" ? "Return recorded." : "Request " + next + ".",
+          next === "returned"
+            ? "Return recorded."
+            : next === "cancelled"
+              ? "Loan cancelled. The other neighbor gets a notice."
+              : "Request " + next + ".",
         ),
     );
   }
@@ -106,7 +113,10 @@ function LoanRow({ loan, view, now, report }: Props & { loan: Loan }) {
             {rangeLabel(loan)}
           </span>
         </div>
-        {stale && <p>Start date passed. A new request is needed.</p>}
+        {stale && <p>The first day has passed. This request will close.</p>}
+        {loan.status === "expired" && (
+          <p>Nobody answered before the first day.</p>
+        )}
         {view === "incoming" && pending && !stale && (
           <p>Approving declines other requests for these dates.</p>
         )}
@@ -152,6 +162,15 @@ function LoanRow({ loan, view, now, report }: Props & { loan: Loan }) {
               Mark returned
             </button>
           )}
+        {view !== "all" && loan.status === "approved" && loan.start > today && (
+          <button
+            disabled={busy}
+            className="subtle"
+            onClick={() => action("cancelled")}
+          >
+            Cancel loan
+          </button>
+        )}
         {view === "borrowing" && pending && (
           <button
             disabled={busy}
@@ -169,15 +188,26 @@ function LoanRow({ loan, view, now, report }: Props & { loan: Loan }) {
 function Health({ now }: { now: number }) {
   const health = useQuery(api.delivery.health);
   const retry = useMutation(api.delivery.retry);
+  const sweep = useMutation(api.delivery.sweepNow);
   const { busy, error, run } = useTask();
   if (!health) return <p>Loading automation activity…</p>;
   const late = !health.lastSweep || now - health.lastSweep > 26 * 3600000;
   return (
     <section className="health" aria-label="Automation activity">
-      <h2>
-        <Activity size={19} />
-        Automation activity
-      </h2>
+      <div className="line">
+        <h2>
+          <Activity size={19} />
+          Automation activity
+        </h2>
+        <button
+          disabled={busy}
+          className="subtle"
+          onClick={() => void run(() => sweep({}))}
+        >
+          <BellRing size={16} />
+          Run daily check now
+        </button>
+      </div>
       <p className={late ? "warn" : ""}>
         {health.lastSweep
           ? "Daily check completed " + ago(health.lastSweep, now) + "."
@@ -188,7 +218,9 @@ function Health({ now }: { now: number }) {
       {health.events.map((e) => (
         <div key={e.id} className="line issue">
           <span>
-            {labels[e.status]} · {e.issue ?? e.state} · {e.attempts} attempts
+            {"“" + labels[e.status] + "” notice for " + e.name + ": "}
+            {e.state === "failed" ? "gave up" : "trying again"} after{" "}
+            {e.attempts} of 5 attempts. {e.issue}
           </span>
           {e.state === "failed" && (
             <button
@@ -235,7 +267,8 @@ export function Loans(props: Props) {
         <Health now={now} />
       ) : (
         <p className="hint">
-          Dates use UTC. Open a notification to see recent activity.
+          Dates are whole days in UTC. Open a notice to see what was sent and
+          when.
         </p>
       )}
       <ul className="rows">
