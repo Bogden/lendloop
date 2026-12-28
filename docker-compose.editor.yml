@@ -1,9 +1,0 @@
-# Opens the n8n editor on http://127.0.0.1:5678 to look at the graphs. This also
-# gives n8n a route out, so use it on a laptop and not on a server.
-services:
-  n8n:
-    networks: [automation, edge]
-    ports: [127.0.0.1:5678:5678]
-    environment:
-      N8N_DISABLE_UI: "false"
-      N8N_SECURE_COOKIE: "false"

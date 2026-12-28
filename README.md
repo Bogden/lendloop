@@ -8,7 +8,7 @@ Borrow what you need. Lend what you don’t.
 npm run demo
 ```
 
-You need Node 24 and Docker, and nothing else: no account, no key, no install step. When it says **LendLoop is ready**, open [127.0.0.1:3000](http://127.0.0.1:3000) and sign in as Maya, Theo or Sam, who is the admin. Ctrl+C removes everything it made.
+You need Node 24 and Docker, and nothing else: no account, no key, no install step. When it says **LendLoop is ready**, open [127.0.0.1:3000](http://127.0.0.1:3000) and sign in as Maya, Theo or Sam, who is the admin. Ctrl+C stops it and deletes its data.
 
 ## Five things to try
 
@@ -87,12 +87,12 @@ In short: a mail provider with its own idempotency key, an alarm that lives outs
 ```sh
 npm run check        # types and 37 unit tests
 npm run build
-npm run test:live    # 12 checks against the running demo, with n8n stopped halfway
 npx playwright install chromium --only-shell
-npm run e2e          # every view on desktop and phone, with accessibility
+npm run e2e          # on a fresh demo: every view on desktop and phone, with accessibility
+npm run test:live    # 12 checks against the running demo, with n8n stopped halfway
 ```
 
-The last two change the demo's data. Start it again for a clean board.
+`e2e` and `test:live` change the demo's data. Start it again for a clean board.
 
 ## Who made this, and what is not proven
 

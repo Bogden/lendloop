@@ -36,12 +36,10 @@ They are five separate problems, and a newer image does not exist yet.
 
 "Not reached" is my reading of what the three workflows do. It is not a proof about n8n as a whole. The image should still be renewed monthly.
 
-The 32 in the Convex image are mostly in its Debian base, and 31 have a fix that the next build should bring. On Convex Cloud this image is not used at all.
+## The 32 in the Convex image
+
+Thirty are inside the copy of `npm` that ships in the image, 22 of them in its `tar` package. The other two are in its Ubuntu base. 31 have a fix that a later build can bring. The demo never runs `npm` in there. This container does have a way out and two ports on 127.0.0.1, so it is for a laptop. On Convex Cloud the image is not used at all.
 
 ## Look at the graphs
 
-```sh
-docker compose -p lendloop-demo -f docker-compose.yml -f docker-compose.editor.yml up -d n8n
-```
-
-This opens the editor on [127.0.0.1:5678](http://127.0.0.1:5678) and gives n8n a way out, so keep it to a laptop. The same graphs are in `automation/workflows/`, written by `automation/export.mjs`.
+They are plain n8n exports in `automation/workflows/`, so any n8n can import and draw them. The demo keeps its own editor closed. `automation/export.mjs` writes the three files; run `npm run workflows` after a change there.

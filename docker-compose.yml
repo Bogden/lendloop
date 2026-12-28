@@ -3,7 +3,7 @@
 #   browser ──127.0.0.1──> convex <──── automation (no internet, no host port) ────> n8n
 #
 # n8n is the largest and least trusted part, so it can reach one thing: Convex.
-# `npm run demo` starts this file for you. docs/n8n.md covers running it by hand.
+# `npm run demo` starts this file. docs/n8n.md says what is still open in the images.
 name: lendloop
 services:
   convex:
