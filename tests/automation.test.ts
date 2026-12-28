@@ -24,6 +24,7 @@ test("every endpoint rejects a missing, modified, stale or wrong-route signature
 
 test("valid authentication does not allow extra fields, arbitrary targets or malformed JSON", async () => {
   const { post } = await fixture();
+  expect((await post("overdue", "{")).status).toBe(400);
   expect((await post("overdue", { borrower: "unnecessary" })).status).toBe(400);
   expect(
     (await post("receipt", { event: "bad", message: "sent" })).status,

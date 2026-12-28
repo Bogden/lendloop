@@ -167,9 +167,18 @@ async function main() {
   const n8n = resolve("automation/runner/node_modules/.bin/n8n");
   const options = { env: n8nSettings(dir, token()) };
   await provision((args) => run(n8n, args, options), dir, keys);
+  const paused = resolve(dir, "pause");
   let worker;
   async function startWorker() {
-    worker = launch(n8n, ["start"], { ...options, service: true });
+    // A workflow process crash must not take the board or its outbox down.
+    const child = launch(n8n, ["start"], options);
+    worker = child;
+    child.once("exit", () => {
+      if (stopping || child.killed) return;
+      worker = null;
+      writeFileSync(paused, "");
+      say("n8n stopped unexpectedly. Check .review/services.log, then run npm run flow -- resume.");
+    });
     await ready("http://127.0.0.1:5678/healthz/readiness");
     let test;
     // Readiness can precede registration of webhook routes.
@@ -207,7 +216,6 @@ async function main() {
       " — choose Maya, Theo or Sam. Ctrl+C stops all three services.",
   );
   // Local filesystem switch for the outage drill. Never expose process controls over HTTP.
-  const paused = resolve(dir, "pause");
   while (!stopping) {
     await wait(300);
     if (existsSync(paused) && worker) {

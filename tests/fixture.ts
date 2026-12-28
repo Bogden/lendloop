@@ -48,11 +48,11 @@ export async function fixture() {
     borrower.mutation(api.loans.request, { tool, ...dates });
   async function post(
     route: string,
-    body: object,
+    body: object | string,
     options: { tamper?: boolean; path?: string; age?: number } = {},
   ) {
     const path = "/automation/" + route;
-    const raw = JSON.stringify(body);
+    const raw = typeof body === "string" ? body : JSON.stringify(body);
     const headers = await sign(
       callback,
       options.path ?? path,
