@@ -341,8 +341,8 @@ export function ToolDialog({ panel, today, close, report }: DialogProps) {
         {kind === "remove" && (
           <p>
             This hides the listing, declines open requests and cancels bookings
-            that have not started. A tool that is out stays on your list until
-            it is back.
+            that have not started. A loan already running stays open until the
+            tool is back.
           </p>
         )}
         {kind === "trust" && (
