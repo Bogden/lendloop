@@ -2,7 +2,7 @@
 
 In the order I would do it.
 
-1. **Accounts and access.** Run Clerk in production mode with MFA required for admins. Grant the admin role with `members:setRole` from a protected pipeline and review the grants each quarter; the audit log already records them.
+1. **Accounts and access.** Run Clerk in production mode with MFA required for admins. Grant the admin role with `members:setRole` from a protected pipeline and review the grants each quarter; the audit log already records them. Log reads as well: today an admin can open all loans without leaving a trace. And names are only what the sign-in says, so show lenders something harder to copy than "Sam" before they hand over a drill.
 2. **Real messages.** A database transaction can promise one logged notice. It cannot promise one email. Give the mail provider the event ID (or loan and day) as its idempotency key, keep addresses in the one service that sends, and record provider receipts as separate rows.
 3. **A watcher outside n8n and Convex.** Today a failed run and a missed daily check show up in the admin view. If Convex itself is down, nothing says so. Alert from outside on: last daily check older than 26 hours, any event in `failed`, oldest queued event older than ten minutes.
 4. **Patching.** Renew both image digests monthly and scan them in CI. Fail the build on a critical finding or a high one with a fix older than 30 days.
